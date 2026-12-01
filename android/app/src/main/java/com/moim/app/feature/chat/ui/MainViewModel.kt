@@ -89,6 +89,15 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** [+] → 갤러리에서 사진을 고르면: 내 사진 말풍선을 붙이고 눈송이가 대답한다 */
+    fun onPhotoPicked(uri: String) {
+        if (_uiState.value.isBotTyping) return
+        appendMessage(ChatMessage.UserPhoto(newId(), now(), uri))
+        viewModelScope.launch {
+            runBotTurn { chatBot.onPhotoReceived(context()) }
+        }
+    }
+
     /** 확인 카드 [등록하기] */
     fun onRegisterCard(cardId: String) {
         val card = findCard(cardId) ?: return

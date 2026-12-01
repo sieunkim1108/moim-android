@@ -5,10 +5,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -90,15 +86,15 @@ import com.moim.app.feature.meetup.domain.model.MeetupVote
 import com.moim.app.feature.meetup.domain.model.VoteOption
 import com.moim.app.ui.component.ProfileAvatar
 import com.moim.app.ui.component.NunsongiAvatar
+import com.moim.app.ui.component.ChatPhoto
+import com.moim.app.ui.component.PhotoViewerDialog
 import com.moim.app.ui.theme.MoimDimens
 import com.moim.app.ui.theme.MoimTheme
 import com.moim.app.ui.theme.Navy
 import com.moim.app.ui.theme.NavyDeep
-import com.moim.app.ui.theme.PhotoViewerBackground
 import com.moim.app.ui.theme.SecondaryContainer
 import com.moim.app.ui.theme.SkyBlueLight
 import com.moim.app.ui.theme.SurfaceContainer
-import com.moim.app.ui.theme.SurfaceContainerLow
 import com.moim.app.ui.theme.TextPrimary
 import com.moim.app.ui.theme.TextSecondary
 import com.moim.app.ui.theme.White
@@ -358,7 +354,7 @@ fun DmRoomScreen(
                     is RoomMessage.Photo -> {
                         if (message.isMine) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                PhotoWithTime(message.imageUrl, message.sentAt, mine = true, onClick = { viewingPhoto = message.imageUrl })
+                                ChatPhoto(message.imageUrl, message.sentAt.format(TimeFormat), mine = true, onClick = { viewingPhoto = message.imageUrl })
                             }
                         } else {
                             val avatarUrl = room?.members?.firstOrNull { it.id == message.senderId }?.avatarUrl
@@ -367,7 +363,7 @@ fun DmRoomScreen(
                                 Spacer(Modifier.width(MoimDimens.SpaceSm))
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(message.senderName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    PhotoWithTime(message.imageUrl, message.sentAt, mine = false, onClick = { viewingPhoto = message.imageUrl })
+                                    ChatPhoto(message.imageUrl, message.sentAt.format(TimeFormat), mine = false, onClick = { viewingPhoto = message.imageUrl })
                                 }
                             }
                         }
@@ -412,60 +408,6 @@ private fun OtherBubble(senderId: String, name: String, avatarUrl: String?, text
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = TextPrimary)
             BubbleWithTime(text, sentAt, mine = false)
-        }
-    }
-}
-
-/** 채팅 사진 + 보낸 시각. 누르면 크게 보기. 주소가 없으면(불러오기 실패) 회색 칸 */
-@Composable
-private fun PhotoWithTime(imageUrl: String?, sentAt: LocalDateTime, mine: Boolean, onClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        if (mine) {
-            Text(sentAt.format(TimeFormat), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-            Spacer(Modifier.width(6.dp))
-        }
-        Box(
-            modifier = Modifier
-                .widthIn(max = MoimDimens.ChatPhotoMaxWidth)
-                .heightIn(min = 120.dp, max = MoimDimens.ChatPhotoMaxHeight)
-                .clip(RoundedCornerShape(MoimDimens.CardRadius))
-                .background(SurfaceContainerLow)
-                .clickable(enabled = imageUrl != null, onClick = onClick),
-        ) {
-            if (imageUrl != null) {
-                AsyncImage(
-                    model = imageUrl,
-                    contentDescription = stringResource(R.string.room_photo),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                Spacer(Modifier.size(MoimDimens.ChatPhotoMaxWidth, 160.dp))
-            }
-        }
-        if (!mine) {
-            Spacer(Modifier.width(6.dp))
-            Text(sentAt.format(TimeFormat), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-        }
-    }
-}
-
-/** 사진 크게 보기 (화면 전체, 검은 배경). 아무 데나 누르면 닫힌다 */
-@Composable
-private fun PhotoViewerDialog(imageUrl: String, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(PhotoViewerBackground)
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = stringResource(R.string.room_photo_close),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
     }
 }

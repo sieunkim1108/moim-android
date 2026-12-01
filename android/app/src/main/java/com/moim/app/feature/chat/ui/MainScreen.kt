@@ -1,6 +1,10 @@
 package com.moim.app.feature.chat.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,7 +23,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -41,14 +47,15 @@ import com.moim.app.feature.chat.ui.component.QuickReplyRow
 import com.moim.app.feature.chat.ui.component.ScheduleConfirmCard
 import com.moim.app.feature.chat.ui.component.TypingBubble
 import com.moim.app.feature.chat.ui.component.UserBubble
+import com.moim.app.ui.component.ChatPhoto
 import com.moim.app.ui.component.MoimAppTopBar
+import com.moim.app.ui.component.PhotoViewerDialog
 import com.moim.app.ui.component.MoimLogoTitle
 import com.moim.app.ui.component.NotificationPermissionEffect
 import com.moim.app.feature.chat.ui.component.toBubbleTime
 import com.moim.app.ui.theme.MoimDimens
 import com.moim.app.ui.theme.MoimTheme
 import com.moim.app.ui.theme.SkyBlueLight
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -74,6 +81,7 @@ fun MainRoute(
         onRegisterCard = viewModel::onRegisterCard,
         onEditCard = viewModel::onEditCard,
         onRegisterErrorShown = viewModel::onRegisterErrorShown,
+        onPhotoPicked = viewModel::onPhotoPicked,
     )
 }
 
@@ -95,12 +103,17 @@ fun MainScreen(
     onEditCard: (String) -> Unit,
     onRegisterErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
+    onPhotoPicked: (String) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val comingSoon = stringResource(R.string.main_coming_soon)
     val registerFailed = stringResource(R.string.main_register_failed)
-    val showComingSoon: () -> Unit = { scope.launch { snackbarHostState.showSnackbar(comingSoon) } }
+    // [+] → 안드로이드 사진 선택기 (갤러리). 저장공간 권한이 필요 없다
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onPhotoPicked(uri.toString())
+    }
+    // 크게 보고 있는 사진 주소 (null = 닫힘)
+    var viewingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    viewingPhoto?.let { url -> PhotoViewerDialog(url, onDismiss = { viewingPhoto = null }) }
 
     LaunchedEffect(uiState.showRegisterError) {
         if (uiState.showRegisterError) {
@@ -137,7 +150,9 @@ fun MainScreen(
                 text = uiState.input,
                 onTextChange = onInputChange,
                 onSend = onSend,
-                onAttachClick = showComingSoon, // TODO: 시간표 캡처 이미지 인식 (5단계 이후)
+                onAttachClick = {
+                    pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
                 enabled = !uiState.isBotTyping,
                 modifier = Modifier.imePadding(),
             )
@@ -161,10 +176,19 @@ fun MainScreen(
                 val message = uiState.messages[index]
                 // 바로 앞도 눈송이 메시지면 프로필·이름을 생략 (카톡처럼 묶어서 보이기)
                 val prev = uiState.messages.getOrNull(index - 1)
-                val showHeader = prev == null || prev is ChatMessage.User
+                val showHeader = prev == null || prev is ChatMessage.User || prev is ChatMessage.UserPhoto
 
                 when (message) {
                     is ChatMessage.User -> UserBubble(message.text, message.sentAt.toBubbleTime())
+
+                    is ChatMessage.UserPhoto -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        ChatPhoto(
+                            imageUrl = message.uri,
+                            time = message.sentAt.toBubbleTime(),
+                            mine = true,
+                            onClick = { viewingPhoto = message.uri },
+                        )
+                    }
 
                     is ChatMessage.Bot -> BotMessageRow(showHeader = showHeader) {
                         BotBubble(message.text, message.sentAt.toBubbleTime())
@@ -191,7 +215,7 @@ fun MainScreen(
             if (uiState.isBotTyping) {
                 item(key = "typing") {
                     val last = uiState.messages.lastOrNull()
-                    BotMessageRow(showHeader = last == null || last is ChatMessage.User) { TypingBubble() }
+                    BotMessageRow(showHeader = last == null || last is ChatMessage.User || last is ChatMessage.UserPhoto) { TypingBubble() }
                 }
             }
         }

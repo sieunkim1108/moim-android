@@ -38,6 +38,13 @@ sealed interface ChatMessage {
         val text: String,
     ) : ChatMessage
 
+    /** 내가 + 로 보낸 사진. [uri]: 사진 선택기가 준 주소 (이 화면이 열려 있는 동안 볼 수 있다) */
+    data class UserPhoto(
+        override val id: String,
+        override val sentAt: LocalDateTime,
+        val uri: String,
+    ) : ChatMessage
+
     data class Bot(
         override val id: String,
         override val sentAt: LocalDateTime,

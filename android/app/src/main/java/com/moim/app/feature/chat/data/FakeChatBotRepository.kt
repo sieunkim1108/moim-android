@@ -123,6 +123,22 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
         )
     }
 
+    /** 사진은 아직 읽지 못하니까, 고맙다고 하고 일정은 말로 알려 달라고 한다 */
+    override suspend fun onPhotoReceived(context: BotContext): BotTurn {
+        delay(THINKING_DELAY_MS)
+        return BotTurn(
+            outputs = listOf(
+                BotOutput.Text(
+                    text = "사진 잘 받았어 💙\n아직 사진 속 글자는 못 읽어서, 일정이 있으면 말로 알려줄래?",
+                    quickReplies = listOf(
+                        QuickReply("오늘 일정 알려줘"),
+                        QuickReply("금요일까지 과제 있어"),
+                    ),
+                ),
+            ),
+        )
+    }
+
     override suspend fun onEditRequested(context: BotContext): BotTurn {
         delay(SHORT_DELAY_MS)
         return BotTurn(listOf(BotOutput.Text("알겠어! 바뀐 내용으로 다시 말해줘 💙\n예) \"시험 11시로 바꿔서 다음 주 월요일\"")))

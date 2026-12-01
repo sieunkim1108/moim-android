@@ -36,6 +36,9 @@ class AiChatBotRepository @Inject constructor(
 
     override suspend fun onEditRequested(context: BotContext): BotTurn = local.onEditRequested(context)
 
+    // TODO: AI 서버가 사진(시간표 캡처)을 읽을 수 있게 되면 서버로 보내기. 지금은 기기 안 규칙으로 답한다
+    override suspend fun onPhotoReceived(context: BotContext): BotTurn = local.onPhotoReceived(context)
+
     override suspend fun reply(userText: String, context: BotContext): BotTurn {
         // "알림 보내줄까?"에 대한 대답은 기기 안에서 처리
         if (context.pending is PendingQuestion.ReminderOffer) {
