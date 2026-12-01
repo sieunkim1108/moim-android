@@ -35,6 +35,7 @@ class CreateGroupRoomUseCaseTest {
         override fun observeRoom(roomId: String): Flow<ChatRoom?> = emptyFlow()
         override fun observeMessages(roomId: String): Flow<List<RoomMessage>> = emptyFlow()
         override suspend fun sendMessage(roomId: String, text: String) = Result.success(Unit)
+        override suspend fun sendPhoto(roomId: String, jpeg: ByteArray) = Result.success(Unit)
         override suspend fun postBotMessages(roomId: String, messages: List<RoomMessage>) = Result.success(Unit)
         override suspend fun markRead(roomId: String) = Unit
 

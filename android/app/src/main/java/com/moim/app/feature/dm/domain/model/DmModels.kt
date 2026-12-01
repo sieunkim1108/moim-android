@@ -43,6 +43,16 @@ sealed interface RoomMessage {
         val isMine: Boolean,
     ) : RoomMessage
 
+    /** 사람이 보낸 사진. [imageUrl]: 화면에 띄울 주소 (불러오지 못했으면 null → 회색 칸) */
+    data class Photo(
+        override val id: String,
+        override val sentAt: LocalDateTime,
+        val senderId: String,
+        val senderName: String,
+        val imageUrl: String?,
+        val isMine: Boolean,
+    ) : RoomMessage
+
     /** 눈송이(AI 일정 비서)가 보낸 글 */
     data class Bot(
         override val id: String,

@@ -288,7 +288,10 @@
     <string name="room_meetup_button">모임</string>
     <string name="room_input_placeholder">메시지 입력...</string>
     <string name="room_emoji">이모티콘</string>
-    <string name="room_attach">파일 보내기</string>
+    <string name="room_attach">사진 보내기</string>
+    <string name="room_photo">사진</string>
+    <string name="room_photo_close">사진 닫기</string>
+    <string name="room_photo_failed">사진을 보내지 못했어요. 다시 시도해 주세요</string>
     <string name="room_bot_badge">AI 일정 비서</string>
     <string name="room_suggest_title">눈송이 추천 모임 시간</string>
     <string name="room_suggest_synced">%1$d명 캘린더 연동 완료</string>

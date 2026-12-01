@@ -24,6 +24,8 @@ object MoimDimens {
     val ChatBubbleTail = 4.dp      // 말풍선 꼬리 쪽 작은 모서리
     val ChatBubbleMaxWidth = 280.dp
     val ChatInputHeight = 48.dp
+    val ChatPhotoMaxWidth = 220.dp  // 채팅 사진 최대 너비
+    val ChatPhotoMaxHeight = 300.dp // 채팅 사진 최대 높이 (세로로 긴 사진이 화면을 덮지 않게)
 }
 
 /** 모서리 모양. small = 입력칸, medium/large = 카드·버튼 */

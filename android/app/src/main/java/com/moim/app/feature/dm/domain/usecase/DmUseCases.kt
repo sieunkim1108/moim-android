@@ -1,6 +1,7 @@
 package com.moim.app.feature.dm.domain.usecase
 
 import com.moim.app.core.data.FriendRepository
+import com.moim.app.core.image.PhotoCompressor
 import com.moim.app.core.model.Friend
 import com.moim.app.core.model.givenName
 import com.moim.app.feature.dm.domain.DmRepository
@@ -56,6 +57,21 @@ class SendRoomMessageUseCase @Inject constructor(
         private val MEETUP_WORDS = listOf("언제", "놀자", "모임", "만나", "회의", "시간 돼", "시간돼")
 
         fun isMeetupTalk(text: String): Boolean = MEETUP_WORDS.any { it in text }
+    }
+}
+
+/**
+ * 채팅방에 사진 보내기.
+ * 갤러리에서 고른 사진을 작게 줄인 뒤(긴 쪽 1280px JPEG) 저장소로 올린다.
+ * 눈송이 1:1 방(메인 채팅)은 여기로 오지 않는다.
+ */
+class SendRoomPhotoUseCase @Inject constructor(
+    private val repository: DmRepository,
+    private val compressor: PhotoCompressor,
+) {
+    suspend operator fun invoke(roomId: String, photoUri: String): Result<Unit> {
+        val jpeg = runCatching { compressor.toChatJpeg(photoUri) }.getOrElse { return Result.failure(it) }
+        return repository.sendPhoto(roomId, jpeg)
     }
 }
 
