@@ -73,6 +73,9 @@ import com.moim.app.feature.dm.domain.model.RoomMessage
 import com.moim.app.feature.dm.domain.model.RoomType
 import com.moim.app.feature.dm.ui.component.EmojiPanel
 import com.moim.app.feature.dm.ui.component.MeetupSuggestionCard
+import com.moim.app.feature.dm.ui.component.MeetupVoteCard
+import com.moim.app.feature.meetup.domain.model.MeetupVote
+import com.moim.app.feature.meetup.domain.model.VoteOption
 import com.moim.app.ui.component.ProfileAvatar
 import com.moim.app.ui.component.NunsongiAvatar
 import com.moim.app.ui.theme.MoimDimens
@@ -110,6 +113,10 @@ fun DmRoomRoute(
         onInputChange = viewModel::onInputChange,
         onSend = viewModel::onSend,
         onSuggestionSelect = viewModel::onSuggestionSelect,
+        onMakeVote = viewModel::onMakeVote,
+        onToggleVote = viewModel::onToggleVote,
+        onConfirmVote = viewModel::onConfirmVote,
+        onMessageShown = viewModel::onMessageShown,
     )
 }
 
@@ -128,12 +135,35 @@ fun DmRoomScreen(
     onSend: () -> Unit,
     onSuggestionSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onMakeVote: () -> Unit = {},
+    onToggleVote: (MeetupVote, VoteOption) -> Unit = { _, _ -> },
+    onConfirmVote: (MeetupVote) -> Unit = {},
+    onMessageShown: () -> Unit = {},
 ) {
     val room = uiState.room
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val comingSoon = stringResource(R.string.main_coming_soon)
     val showComingSoon: () -> Unit = { scope.launch { snackbarHostState.showSnackbar(comingSoon) } }
+
+    // 투표 관련 안내 (보여 준 다음에 지운다)
+    val messageText = uiState.message?.let {
+        stringResource(
+            when (it) {
+                RoomMessageEvent.VOTE_NOT_ENOUGH -> R.string.vote_not_enough
+                RoomMessageEvent.VOTE_ALREADY_OPEN -> R.string.vote_already_open
+                RoomMessageEvent.VOTE_FAILED -> R.string.vote_failed
+                RoomMessageEvent.VOTE_CONFIRMED -> R.string.vote_confirmed
+                RoomMessageEvent.CONFIRM_FAILED -> R.string.vote_confirm_failed
+            },
+        )
+    }
+    LaunchedEffect(uiState.message) {
+        if (messageText != null) {
+            snackbarHostState.showSnackbar(messageText)
+            onMessageShown()
+        }
+    }
 
     // 이모지 판이 열려 있는지 (화면 안에서만 쓰는 상태라 ViewModel에 두지 않는다)
     var showEmoji by rememberSaveable { mutableStateOf(false) }
@@ -267,6 +297,18 @@ fun DmRoomScreen(
                         }
                     }
                     is RoomMessage.Bot -> BotBubble(message.text, message.sentAt)
+                    is RoomMessage.MeetupVote -> {
+                        // 카드 내용(후보·표)은 투표 목록에서 meetupId로 찾는다. 아직 못 불러왔으면 잠깐 비워 둔다
+                        uiState.votes.firstOrNull { it.id == message.meetupId }?.let { vote ->
+                            MeetupVoteCard(
+                                vote = vote,
+                                members = room?.members.orEmpty(),
+                                onToggle = { option -> onToggleVote(vote, option) },
+                                onConfirm = { onConfirmVote(vote) },
+                                modifier = Modifier.padding(start = 44.dp),
+                            )
+                        }
+                    }
                     is RoomMessage.MeetupSuggestion -> {
                         if (message.id == lastSuggestionId) {
                             MeetupSuggestionCard(
@@ -274,7 +316,7 @@ fun DmRoomScreen(
                                 suggestions = uiState.suggestions,
                                 selectedIndex = uiState.selectedSuggestion,
                                 onSelect = onSuggestionSelect,
-                                onMakeVote = showComingSoon, // TODO: 투표 기능
+                                onMakeVote = onMakeVote, // 지금 추천된 후보들로 투표 열기
                                 onViewCalendar = onMeetupClick,
                                 modifier = Modifier.padding(start = 44.dp),
                             )

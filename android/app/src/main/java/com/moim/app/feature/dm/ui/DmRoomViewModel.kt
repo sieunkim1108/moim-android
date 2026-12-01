@@ -9,7 +9,13 @@ import com.moim.app.feature.dm.domain.model.RoomMessage
 import com.moim.app.feature.dm.domain.usecase.MarkRoomReadUseCase
 import com.moim.app.feature.dm.domain.usecase.ObserveRoomUseCase
 import com.moim.app.feature.dm.domain.usecase.SendRoomMessageUseCase
+import com.moim.app.feature.meetup.domain.model.MeetupVote
+import com.moim.app.feature.meetup.domain.model.VoteOption
+import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupVoteUseCase
+import com.moim.app.feature.meetup.domain.usecase.CreateMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ExplainedCandidate
+import com.moim.app.feature.meetup.domain.usecase.ObserveMeetupVotesUseCase
+import com.moim.app.feature.meetup.domain.usecase.ToggleMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ObserveMeetupMembersUseCase
 import com.moim.app.feature.meetup.domain.usecase.RecommendMeetupUseCase
 import com.moim.app.navigation.MoimRoute
@@ -35,12 +41,20 @@ data class DmRoomUiState(
     val input: String = "",
     val suggestions: List<ExplainedCandidate>? = null, // null = 계산 중
     val selectedSuggestion: Int = 0,
+    val votes: List<MeetupVote> = emptyList(), // 이 방의 투표들 (투표 카드가 meetupId로 찾아 쓴다)
+    val isCreatingVote: Boolean = false,
+    val message: RoomMessageEvent? = null, // 아래에 잠깐 띄울 안내
 )
+
+/** 채팅방 화면 아래에 잠깐 띄우는 안내 */
+enum class RoomMessageEvent { VOTE_NOT_ENOUGH, VOTE_ALREADY_OPEN, VOTE_FAILED, VOTE_CONFIRMED, CONFIRM_FAILED }
 
 private data class RoomLocal(
     val input: String = "",
     val suggestions: List<ExplainedCandidate>? = null,
     val selectedSuggestion: Int = 0,
+    val isCreatingVote: Boolean = false,
+    val message: RoomMessageEvent? = null,
 )
 
 @HiltViewModel
@@ -50,6 +64,10 @@ class DmRoomViewModel @Inject constructor(
     observeMembers: ObserveMeetupMembersUseCase,
     private val sendMessage: SendRoomMessageUseCase,
     private val recommend: RecommendMeetupUseCase,
+    observeVotes: ObserveMeetupVotesUseCase,
+    private val createVote: CreateMeetupVoteUseCase,
+    private val toggleVote: ToggleMeetupVoteUseCase,
+    private val confirmVote: ConfirmMeetupVoteUseCase,
     markRead: MarkRoomReadUseCase,
     clock: Clock,
 ) : ViewModel() {
@@ -61,8 +79,9 @@ class DmRoomViewModel @Inject constructor(
     val uiState: StateFlow<DmRoomUiState> = combine(
         observeRoom(roomId),
         observeRoom.messages(roomId),
+        observeVotes(roomId),
         local,
-    ) { room, messages, l ->
+    ) { room, messages, votes, l ->
         DmRoomUiState(
             today = today,
             room = room,
@@ -70,6 +89,9 @@ class DmRoomViewModel @Inject constructor(
             input = l.input,
             suggestions = l.suggestions,
             selectedSuggestion = l.selectedSuggestion,
+            votes = votes,
+            isCreatingVote = l.isCreatingVote,
+            message = l.message,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DmRoomUiState(today = today))
 
@@ -96,4 +118,43 @@ class DmRoomViewModel @Inject constructor(
     }
 
     fun onSuggestionSelect(index: Int) = local.update { it.copy(selectedSuggestion = index) }
+
+    // ---------- 투표 ----------
+
+    /** 추천 카드의 [투표 생성하기]: 지금 추천된 후보들로 투표를 연다 (카드는 실시간으로 방에 올라온다) */
+    fun onMakeVote() {
+        val room = uiState.value.room ?: return
+        val suggestions = local.value.suggestions ?: return
+        if (local.value.isCreatingVote) return
+        if (uiState.value.votes.any { !it.isConfirmed }) {
+            local.update { it.copy(message = RoomMessageEvent.VOTE_ALREADY_OPEN) }
+            return
+        }
+        local.update { it.copy(isCreatingVote = true) }
+        viewModelScope.launch {
+            val result = createVote(room.id, room.title, suggestions)
+            val event = result.exceptionOrNull()?.let {
+                if (it is CreateMeetupVoteUseCase.NotEnoughOptions) RoomMessageEvent.VOTE_NOT_ENOUGH else RoomMessageEvent.VOTE_FAILED
+            }
+            local.update { it.copy(isCreatingVote = false, message = event) }
+        }
+    }
+
+    /** 투표 카드의 후보 한 칸: 투표 ↔ 취소 */
+    fun onToggleVote(vote: MeetupVote, option: VoteOption) {
+        viewModelScope.launch {
+            toggleVote(vote, option).onFailure { local.update { it.copy(message = RoomMessageEvent.VOTE_FAILED) } }
+        }
+    }
+
+    /** 투표 카드의 [확정하기] (만든 사람만 보임): 표를 가장 많이 받은 시간으로 확정 */
+    fun onConfirmVote(vote: MeetupVote) {
+        viewModelScope.launch {
+            confirmVote(vote)
+                .onSuccess { local.update { it.copy(message = RoomMessageEvent.VOTE_CONFIRMED) } }
+                .onFailure { local.update { it.copy(message = RoomMessageEvent.CONFIRM_FAILED) } }
+        }
+    }
+
+    fun onMessageShown() = local.update { it.copy(message = null) }
 }

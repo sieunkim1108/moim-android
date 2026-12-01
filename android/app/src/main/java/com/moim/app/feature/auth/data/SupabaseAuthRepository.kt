@@ -1,5 +1,6 @@
 package com.moim.app.feature.auth.data
 
+import android.util.Log
 import com.moim.app.core.data.SessionPreferences
 import com.moim.app.core.supabase.SupabaseConfig
 import com.moim.app.feature.auth.domain.model.AuthException
@@ -208,6 +209,11 @@ class SupabaseAuthRepository @Inject constructor(
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
+        Log.e(TAG, "Supabase 요청 실패", e) // Logcat에서 "MoimAuth"로 검색하면 원인이 보인다
         Result.failure(AuthException.Network)
+    }
+
+    private companion object {
+        const val TAG = "MoimAuth"
     }
 }

@@ -187,8 +187,9 @@ fun ProfileScreen(
     }
     LaunchedEffect(uiState.message) {
         if (messageText != null) {
-            actions.onMessageShown()
+            // 먼저 지우면 이 LaunchedEffect가 바로 취소돼서 안내가 안 보인다 → 보여 준 다음에 지운다
             snackbarHostState.showSnackbar(messageText)
+            actions.onMessageShown()
         }
     }
 

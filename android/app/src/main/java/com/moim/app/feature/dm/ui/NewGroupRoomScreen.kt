@@ -106,8 +106,8 @@ fun NewGroupRoomScreen(
     val errorText = stringResource(R.string.new_room_failed)
     LaunchedEffect(uiState.showError) {
         if (uiState.showError) {
-            onErrorShown()
             snackbarHostState.showSnackbar(errorText)
+            onErrorShown()
         }
     }
 

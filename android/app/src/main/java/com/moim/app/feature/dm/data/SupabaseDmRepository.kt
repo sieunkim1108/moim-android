@@ -31,6 +31,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Clock
@@ -177,6 +179,11 @@ class SupabaseDmRepository @Inject constructor(
         val at = createdAt.fromDbTime()
         return when {
             senderId == null && cardType == "meetup_suggestion" -> RoomMessage.MeetupSuggestion(id, at)
+            // 투표 카드: card_payload의 meetup_id로 어떤 투표인지 안다 (create_meetup_vote 함수가 넣음)
+            senderId == null && cardType == "meetup_vote" ->
+                cardPayload?.get("meetup_id")?.jsonPrimitive?.contentOrNull
+                    ?.let { RoomMessage.MeetupVote(id, at, it) }
+                    ?: RoomMessage.Bot(id, at, content)
             senderId == null -> RoomMessage.Bot(id, at, content)
             else -> RoomMessage.Text(
                 id = id,

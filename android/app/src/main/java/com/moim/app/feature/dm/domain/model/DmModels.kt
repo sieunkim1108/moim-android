@@ -49,6 +49,13 @@ sealed interface RoomMessage {
         val text: String,
     ) : RoomMessage
 
+    /** 모임 시간 투표 카드. 투표 내용(후보·표)은 [meetupId]로 따로 불러온다. */
+    data class MeetupVote(
+        override val id: String,
+        override val sentAt: LocalDateTime,
+        val meetupId: String,
+    ) : RoomMessage
+
     /** 눈송이 추천 모임 시간 카드. 시간 계산은 화면을 열 때 알고리즘이 새로 한다. */
     data class MeetupSuggestion(
         override val id: String,

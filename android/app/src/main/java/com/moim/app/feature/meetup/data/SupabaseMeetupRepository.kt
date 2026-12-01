@@ -1,5 +1,6 @@
 package com.moim.app.feature.meetup.data
 
+import android.util.Log
 import com.moim.app.core.data.ScheduleRepository
 import com.moim.app.core.supabase.fromDbTime
 import com.moim.app.core.supabase.toDbTime
@@ -7,6 +8,23 @@ import com.moim.app.feature.meetup.domain.MeetupRepository
 import com.moim.app.feature.meetup.domain.model.BusyBlock
 import com.moim.app.feature.meetup.domain.model.MeetupCandidate
 import com.moim.app.feature.meetup.domain.model.MeetupMember
+import com.moim.app.feature.meetup.domain.model.MeetupVote
+import com.moim.app.feature.meetup.domain.model.VoteOption
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.postgrest.query.filter.FilterOperator
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import java.util.UUID
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
@@ -101,7 +119,125 @@ class SupabaseMeetupRepository @Inject constructor(
         Unit
     }
 
+    // ---------- 투표 ----------
+
+    /**
+     * 이 방의 투표들. 처음에 한 번 읽고,
+     * 누가 투표/취소하거나(meetup_votes) 투표가 생기거나 확정되면(meetups) 다시 읽는다.
+     */
+    override fun observeVotes(roomId: String): Flow<List<MeetupVote>> = channelFlow {
+        send(loadVotes(roomId))
+        val channel = supabase.channel("votes-$roomId-${UUID.randomUUID()}")
+        val voteChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") { table = "meetup_votes" }
+        val meetupChanges = channel.postgresChangeFlow<PostgresAction>(schema = "public") {
+            table = "meetups"
+            filter("room_id", FilterOperator.EQ, roomId)
+        }
+        launch { merge(voteChanges, meetupChanges).collect { send(loadVotes(roomId)) } }
+        channel.subscribe()
+        try {
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { supabase.realtime.removeChannel(channel) }
+        }
+    }
+
+    private suspend fun loadVotes(roomId: String): List<MeetupVote> = runCatching {
+        val me = supabase.auth.currentUserOrNull()?.id
+        val meetups = supabase.from("meetups")
+            .select { filter { eq("room_id", roomId) }; order("created_at", Order.ASCENDING) }
+            .decodeList<MeetupRow>()
+        if (meetups.isEmpty()) return@runCatching emptyList()
+
+        val candidates = supabase.from("meetup_candidates")
+            .select { filter { isIn("meetup_id", meetups.map { it.id }) }; order("start_at", Order.ASCENDING) }
+            .decodeList<CandidateRow>()
+        val votes = if (candidates.isEmpty()) emptyList() else supabase.from("meetup_votes")
+            .select { filter { isIn("candidate_id", candidates.map { it.id }) } }
+            .decodeList<VoteRow>()
+        val votersByCandidate = votes.groupBy({ it.candidateId }, { it.userId })
+
+        meetups.map { m ->
+            MeetupVote(
+                id = m.id,
+                roomId = m.roomId,
+                title = m.title,
+                createdByMe = m.createdBy == me,
+                confirmedOptionId = m.confirmedCandidateId,
+                options = candidates.filter { it.meetupId == m.id }.map { c ->
+                    val voters = votersByCandidate[c.id].orEmpty().toSet()
+                    VoteOption(
+                        id = c.id,
+                        start = c.startAt.fromDbTime(),
+                        end = c.endAt.fromDbTime(),
+                        reason = c.reason,
+                        voterIds = voters,
+                        votedByMe = me in voters,
+                    )
+                },
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    /** 모임·후보·투표 카드를 create_meetup_vote 함수 하나로 (중간에 실패하면 전부 취소) */
+    override suspend fun createVote(
+        roomId: String,
+        title: String,
+        candidates: List<MeetupCandidate>,
+        reasons: List<String>,
+    ): Result<String> = runCatching {
+        val payload = buildJsonArray {
+            candidates.forEachIndexed { i, c ->
+                add(
+                    buildJsonObject {
+                        put("start_at", c.date.atTime(c.start).toDbTime())
+                        put("end_at", c.date.atTime(c.end).toDbTime())
+                        put("score", c.availableCount.toDouble() / c.totalMembers.coerceAtLeast(1))
+                        put("available_count", c.availableCount)
+                        put("reason", reasons.getOrNull(i).orEmpty())
+                    },
+                )
+            }
+        }
+        supabase.postgrest.rpc(
+            "create_meetup_vote",
+            buildJsonObject {
+                put("p_room", roomId)
+                put("p_title", title)
+                put("p_candidates", payload)
+            },
+        ).decodeAs<String>()
+    }.onFailure { Log.e(TAG, "투표 만들기 실패", it) } // Logcat에서 "MoimMeetup"으로 검색
+
+    override suspend fun setVote(optionId: String, vote: Boolean): Result<Unit> = runCatching {
+        val me = supabase.auth.currentUserOrNull()?.id ?: error("로그인이 필요해요")
+        if (vote) {
+            supabase.from("meetup_votes").insert(VoteRow(candidateId = optionId, userId = me))
+        } else {
+            supabase.from("meetup_votes").delete {
+                filter {
+                    eq("candidate_id", optionId)
+                    eq("user_id", me)
+                }
+            }
+        }
+        Unit
+    }.onFailure { Log.e(TAG, "투표하기 실패", it) }
+
+    /** 확정은 원래 있던 confirm_meetup 함수: 멤버 전원 캘린더 + 전날 알림 + 확정 메시지 */
+    override suspend fun confirmVote(meetupId: String, optionId: String): Result<Unit> = runCatching {
+        supabase.postgrest.rpc(
+            "confirm_meetup",
+            buildJsonObject {
+                put("p_meetup", meetupId)
+                put("p_candidate", optionId)
+            },
+        )
+        Unit
+    }.onFailure { Log.e(TAG, "투표 확정 실패", it) }
+
     private companion object {
+        const val TAG = "MoimMeetup"
         const val SEARCH_DAYS = 31L
     }
 }
@@ -146,4 +282,28 @@ private data class CandidateInsert(
     val score: Double,
     @SerialName("available_count") val availableCount: Int,
     val reason: String?,
+)
+
+@Serializable
+private data class MeetupRow(
+    val id: String,
+    @SerialName("room_id") val roomId: String,
+    val title: String,
+    @SerialName("created_by") val createdBy: String,
+    @SerialName("confirmed_candidate_id") val confirmedCandidateId: String? = null,
+)
+
+@Serializable
+private data class CandidateRow(
+    val id: String,
+    @SerialName("meetup_id") val meetupId: String,
+    @SerialName("start_at") val startAt: String,
+    @SerialName("end_at") val endAt: String,
+    val reason: String? = null,
+)
+
+@Serializable
+private data class VoteRow(
+    @SerialName("candidate_id") val candidateId: String,
+    @SerialName("user_id") val userId: String,
 )
