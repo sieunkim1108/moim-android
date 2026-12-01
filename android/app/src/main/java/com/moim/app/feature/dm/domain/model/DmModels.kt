@@ -10,6 +10,7 @@ data class RoomMember(
     val id: String,
     val name: String,
     val isMe: Boolean = false,
+    val avatarUrl: String? = null, // 프로필 사진
 )
 
 /** 채팅 목록 한 줄 */
@@ -24,6 +25,7 @@ data class ChatRoom(
     val lastAt: LocalDateTime,
     val unreadCount: Int = 0,
     val hasActiveVote: Boolean = false, // "모임 투표중" 배지
+    val customName: String? = null, // 직접 정한 방 이름 (없으면 title은 멤버 이름으로 만든 것)
 )
 
 /** 채팅방 안 메시지 */
@@ -46,6 +48,13 @@ sealed interface RoomMessage {
         override val id: String,
         override val sentAt: LocalDateTime,
         val text: String,
+    ) : RoomMessage
+
+    /** 모임 시간 투표 카드. 투표 내용(후보·표)은 [meetupId]로 따로 불러온다. */
+    data class MeetupVote(
+        override val id: String,
+        override val sentAt: LocalDateTime,
+        val meetupId: String,
     ) : RoomMessage
 
     /** 눈송이 추천 모임 시간 카드. 시간 계산은 화면을 열 때 알고리즘이 새로 한다. */

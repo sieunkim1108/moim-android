@@ -1,5 +1,10 @@
 package com.moim.app.feature.dm.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,8 +51,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,8 +76,12 @@ import com.moim.app.feature.dm.domain.model.ChatRoom
 import com.moim.app.feature.dm.domain.model.RoomMember
 import com.moim.app.feature.dm.domain.model.RoomMessage
 import com.moim.app.feature.dm.domain.model.RoomType
+import com.moim.app.feature.dm.ui.component.EmojiPanel
 import com.moim.app.feature.dm.ui.component.MeetupSuggestionCard
-import com.moim.app.ui.component.InitialAvatar
+import com.moim.app.feature.dm.ui.component.MeetupVoteCard
+import com.moim.app.feature.meetup.domain.model.MeetupVote
+import com.moim.app.feature.meetup.domain.model.VoteOption
+import com.moim.app.ui.component.ProfileAvatar
 import com.moim.app.ui.component.NunsongiAvatar
 import com.moim.app.ui.theme.MoimDimens
 import com.moim.app.ui.theme.MoimTheme
@@ -104,6 +118,11 @@ fun DmRoomRoute(
         onInputChange = viewModel::onInputChange,
         onSend = viewModel::onSend,
         onSuggestionSelect = viewModel::onSuggestionSelect,
+        onMakeVote = viewModel::onMakeVote,
+        onToggleVote = viewModel::onToggleVote,
+        onConfirmVote = viewModel::onConfirmVote,
+        onMessageShown = viewModel::onMessageShown,
+        onRename = viewModel::onRename,
     )
 }
 
@@ -122,12 +141,45 @@ fun DmRoomScreen(
     onSend: () -> Unit,
     onSuggestionSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onMakeVote: () -> Unit = {},
+    onToggleVote: (MeetupVote, VoteOption) -> Unit = { _, _ -> },
+    onConfirmVote: (MeetupVote) -> Unit = {},
+    onMessageShown: () -> Unit = {},
+    onRename: (String) -> Unit = {},
 ) {
     val room = uiState.room
+    // 이름 바꾸기 창이 열려 있는지 (화면 안에서만 쓰는 상태)
+    var showRename by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val comingSoon = stringResource(R.string.main_coming_soon)
     val showComingSoon: () -> Unit = { scope.launch { snackbarHostState.showSnackbar(comingSoon) } }
+
+    // 투표 관련 안내 (보여 준 다음에 지운다)
+    val messageText = uiState.message?.let {
+        stringResource(
+            when (it) {
+                RoomMessageEvent.VOTE_NOT_ENOUGH -> R.string.vote_not_enough
+                RoomMessageEvent.VOTE_ALREADY_OPEN -> R.string.vote_already_open
+                RoomMessageEvent.VOTE_FAILED -> R.string.vote_failed
+                RoomMessageEvent.VOTE_CONFIRMED -> R.string.vote_confirmed
+                RoomMessageEvent.CONFIRM_FAILED -> R.string.vote_confirm_failed
+                RoomMessageEvent.RENAMED -> R.string.room_renamed
+                RoomMessageEvent.RENAME_NOT_ALLOWED -> R.string.room_rename_not_allowed
+                RoomMessageEvent.RENAME_FAILED -> R.string.room_rename_failed
+            },
+        )
+    }
+    LaunchedEffect(uiState.message) {
+        if (messageText != null) {
+            snackbarHostState.showSnackbar(messageText)
+            onMessageShown()
+        }
+    }
+
+    // 이모지 판이 열려 있는지 (화면 안에서만 쓰는 상태라 ViewModel에 두지 않는다)
+    var showEmoji by rememberSaveable { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
     val listState = rememberLazyListState()
     val itemCount = uiState.messages.size + 1
@@ -135,6 +187,18 @@ fun DmRoomScreen(
 
     // 추천 카드가 여러 개면 마지막 것만 보여 준다 (예전 카드는 같은 내용이라)
     val lastSuggestionId = uiState.messages.lastOrNull { it is RoomMessage.MeetupSuggestion }?.id
+
+    if (showRename && room != null) {
+        RenameRoomDialog(
+            // 직접 정한 이름이 있을 때만 채워 둔다 (멤버 이름으로 보이는 방은 빈칸으로 시작)
+            currentName = room.customName.orEmpty(),
+            onDismiss = { showRename = false },
+            onSave = { name ->
+                showRename = false
+                onRename(name)
+            },
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -148,13 +212,29 @@ fun DmRoomScreen(
                     }
                 },
                 title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = room?.title.orEmpty(),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = NavyDeep,
-                        )
+                    // 단체방은 제목을 누르면 이름 바꾸기 창 (연필 아이콘으로 누를 수 있다는 걸 알려 준다)
+                    val canRename = room?.type == RoomType.GROUP
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = if (canRename) Modifier.clickable { showRename = true } else Modifier,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = room?.title.orEmpty(),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = NavyDeep,
+                            )
+                            if (canRename) {
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Outlined.Edit,
+                                    contentDescription = stringResource(R.string.room_rename),
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                         if (room != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
@@ -197,14 +277,29 @@ fun DmRoomScreen(
             )
         },
         bottomBar = {
-            RoomInputBar(
-                text = uiState.input,
-                onTextChange = onInputChange,
-                onSend = onSend,
-                onAttach = showComingSoon,
-                onEmoji = showComingSoon,
-                modifier = Modifier.imePadding(),
-            )
+            Column(Modifier.imePadding()) {
+                RoomInputBar(
+                    text = uiState.input,
+                    onTextChange = onInputChange,
+                    onSend = onSend,
+                    onAttach = showComingSoon,
+                    // 😊: 이모지 판 열기/닫기. 열 때는 입력칸 포커스를 풀어서 키보드를 내린다
+                    // (그래야 입력칸을 다시 누르면 포커스가 생기면서 판이 닫힌다)
+                    onEmoji = {
+                        if (!showEmoji) focusManager.clearFocus()
+                        showEmoji = !showEmoji
+                    },
+                    emojiOpen = showEmoji,
+                    // 이모지 판 아래에 내비게이션 바 여백을 주므로 입력줄에서는 빼기
+                    modifier = if (showEmoji) Modifier else Modifier.navigationBarsPadding(),
+                )
+                if (showEmoji) {
+                    EmojiPanel(
+                        onPick = { emoji -> onInputChange(uiState.input + emoji) },
+                        modifier = Modifier.navigationBarsPadding(),
+                    )
+                }
+            }
         },
     ) { innerPadding ->
         LazyColumn(
@@ -236,10 +331,24 @@ fun DmRoomScreen(
                         if (message.isMine) {
                             MyBubble(message.text, message.sentAt)
                         } else {
-                            OtherBubble(message.senderId, message.senderName, message.text, message.sentAt)
+                            // 보낸 사람 사진은 방 멤버 목록에서 찾는다
+                            val avatarUrl = room?.members?.firstOrNull { it.id == message.senderId }?.avatarUrl
+                            OtherBubble(message.senderId, message.senderName, avatarUrl, message.text, message.sentAt)
                         }
                     }
                     is RoomMessage.Bot -> BotBubble(message.text, message.sentAt)
+                    is RoomMessage.MeetupVote -> {
+                        // 카드 내용(후보·표)은 투표 목록에서 meetupId로 찾는다. 아직 못 불러왔으면 잠깐 비워 둔다
+                        uiState.votes.firstOrNull { it.id == message.meetupId }?.let { vote ->
+                            MeetupVoteCard(
+                                vote = vote,
+                                members = room?.members.orEmpty(),
+                                onToggle = { option -> onToggleVote(vote, option) },
+                                onConfirm = { onConfirmVote(vote) },
+                                modifier = Modifier.padding(start = 44.dp),
+                            )
+                        }
+                    }
                     is RoomMessage.MeetupSuggestion -> {
                         if (message.id == lastSuggestionId) {
                             MeetupSuggestionCard(
@@ -247,7 +356,7 @@ fun DmRoomScreen(
                                 suggestions = uiState.suggestions,
                                 selectedIndex = uiState.selectedSuggestion,
                                 onSelect = onSuggestionSelect,
-                                onMakeVote = showComingSoon, // TODO: 투표 기능
+                                onMakeVote = onMakeVote, // 지금 추천된 후보들로 투표 열기
                                 onViewCalendar = onMeetupClick,
                                 modifier = Modifier.padding(start = 44.dp),
                             )
@@ -260,9 +369,9 @@ fun DmRoomScreen(
 }
 
 @Composable
-private fun OtherBubble(senderId: String, name: String, text: String, sentAt: LocalDateTime) {
+private fun OtherBubble(senderId: String, name: String, avatarUrl: String?, text: String, sentAt: LocalDateTime) {
     Row {
-        InitialAvatar(name, senderId, size = 40.dp)
+        ProfileAvatar(name, senderId, avatarUrl, size = 40.dp)
         Spacer(Modifier.width(MoimDimens.SpaceSm))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = TextPrimary)
@@ -344,12 +453,12 @@ private fun RoomInputBar(
     onAttach: () -> Unit,
     onEmoji: () -> Unit,
     modifier: Modifier = Modifier,
+    emojiOpen: Boolean = false,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(SkyBlueLight)
-            .navigationBarsPadding()
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MoimDimens.SpaceSm),
@@ -380,11 +489,18 @@ private fun RoomInputBar(
                     cursorBrush = SolidColor(Navy),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSend() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // 입력칸을 누르면 키보드가 올라오니까 이모지 판은 닫는다
+                        .onFocusChanged { if (it.isFocused && emojiOpen) onEmoji() },
                 )
             }
             IconButton(onClick = onEmoji) {
-                Icon(Icons.Outlined.EmojiEmotions, contentDescription = stringResource(R.string.room_emoji), tint = TextSecondary)
+                Icon(
+                    Icons.Outlined.EmojiEmotions,
+                    contentDescription = stringResource(R.string.room_emoji),
+                    tint = if (emojiOpen) Navy else TextSecondary, // 열려 있으면 파란색
+                )
             }
         }
         IconButton(
@@ -431,4 +547,28 @@ private fun DmRoomScreenPreview() {
             onSuggestionSelect = {},
         )
     }
+}
+
+/** 채팅방 이름 바꾸기 창. 비우고 저장하면 멤버 이름으로 보인다 */
+@Composable
+private fun RenameRoomDialog(currentName: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(currentName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.room_rename)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(30) },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.new_room_name_placeholder)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(stringResource(R.string.room_rename_hint), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.room_rename_save), color = Navy) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = TextSecondary) } },
+    )
 }

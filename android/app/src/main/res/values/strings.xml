@@ -269,8 +269,14 @@
     <string name="dm_yesterday">어제</string>
     <string name="dm_empty">채팅방이 없어요</string>
     <string name="new_room_title">새 단체 채팅방</string>
+    <string name="room_rename">채팅방 이름 바꾸기</string>
+    <string name="room_rename_hint">비워 두면 멤버 이름으로 보여요. 방을 만든 사람만 바꿀 수 있어요</string>
+    <string name="room_rename_save">저장</string>
+    <string name="room_renamed">채팅방 이름을 바꿨어요</string>
+    <string name="room_rename_not_allowed">채팅방을 만든 사람만 이름을 바꿀 수 있어요</string>
+    <string name="room_rename_failed">이름을 바꾸지 못했어요. 다시 시도해 주세요</string>
     <string name="new_room_name_label">채팅방 이름</string>
-    <string name="new_room_name_placeholder">비워 두면 친구 이름으로 지어져요</string>
+    <string name="new_room_name_placeholder">비워 두면 멤버 이름으로 보여요</string>
     <string name="new_room_friends_label">초대할 친구 (%1$d명 선택)</string>
     <string name="new_room_create">채팅방 만들기 (%1$d명)</string>
     <string name="new_room_no_friends">아직 친구가 없어요.\n친구를 추가하면 단체 채팅방을 만들 수 있어요</string>
@@ -290,6 +296,16 @@
     <string name="room_suggest_empty">2주 안에 맞는 시간이 없어요 😢</string>
     <string name="room_available_count">%1$d명 가능</string>
     <string name="room_make_vote">투표 생성하기</string>
+    <string name="vote_hint">가능한 시간을 모두 골라 줘</string>
+    <string name="vote_confirmed_hint">모임 시간이 정해졌어요. 캘린더를 확인해 보세요</string>
+    <string name="vote_count">%1$d/%2$d명</string>
+    <string name="vote_confirm">%1$s으로 확정하기</string>
+    <string name="vote_confirm_disabled">투표가 모이면 확정할 수 있어요</string>
+    <string name="vote_not_enough">추천 시간이 2개 이상 있어야 투표를 만들 수 있어요</string>
+    <string name="vote_already_open">이미 진행 중인 투표가 있어요</string>
+    <string name="vote_failed">투표하지 못했어요. 다시 시도해 주세요</string>
+    <string name="vote_confirmed">모임을 확정했어요. 모두의 캘린더에 넣었어요</string>
+    <string name="vote_confirm_failed">확정하지 못했어요. 다시 시도해 주세요</string>
     <string name="room_view_calendar">캘린더로 보기</string>
 
     <!-- 모임 일정 잡기 -->
@@ -316,8 +332,12 @@
     <string name="meetup_best">최고 추천</string>
     <string name="meetup_everyone">%1$d명 전원 ✨</string>
     <string name="meetup_partial">%1$d명 가능 · %2$d명 조율</string>
-    <string name="meetup_confirm">이 시간으로 모임 만들기</string>
+    <string name="meetup_confirm">선택한 시간으로 바로 확정하기</string>
     <string name="meetup_confirm_note">선택한 시간이 내 캘린더에 등록되고 채팅방에 안내돼요</string>
+    <string name="meetup_vote">추천 시간으로 투표 올리기</string>
+    <string name="meetup_vote_note">추천 후보로 채팅방에 투표가 올라가요</string>
+    <string name="meetup_vote_need_two">후보가 2개 이상일 때 투표를 올릴 수 있어요</string>
+    <string name="meetup_vote_failed">투표를 올리지 못했어요. 이미 진행 중인 투표가 있는지 확인해 주세요</string>
     <string name="meetup_confirm_failed">모임을 만들지 못했어요. 다시 시도해 주세요</string>
     <string name="meetup_hours">%1$d시간</string>
     <string name="meetup_hours_minutes">%1$d시간 %2$d분</string>
@@ -374,7 +394,9 @@
     <!-- S-11 프로필 수정 -->
     <string name="profile_title">Edit Profile</string>
     <string name="profile_photo_change">프로필 사진 변경</string>
-    <string name="profile_photo_soon">프로필 사진 변경은 다음 버전에서 만나요 💙</string>
+    <string name="profile_photo">프로필 사진</string>
+    <string name="profile_photo_updated">프로필 사진을 바꿨어요</string>
+    <string name="profile_photo_failed">사진을 올리지 못했어요. 다시 시도해 주세요</string>
     <string name="profile_enrolled">재학</string>
     <string name="profile_basic_title">기본 정보</string>
     <string name="profile_school">숙명여자대학교</string>

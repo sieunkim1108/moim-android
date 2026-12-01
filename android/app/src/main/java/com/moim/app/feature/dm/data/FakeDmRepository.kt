@@ -1,6 +1,7 @@
 package com.moim.app.feature.dm.data
 
 import com.moim.app.core.model.Friend
+import com.moim.app.core.model.givenName
 import com.moim.app.feature.auth.domain.repository.AuthRepository
 import com.moim.app.feature.dm.domain.DmRepository
 import com.moim.app.feature.dm.domain.model.ChatRoom
@@ -87,18 +88,38 @@ class FakeDmRepository @Inject constructor(
         rooms.update { list -> list.map { if (it.id == roomId) it.copy(unreadCount = 0) else it } }
     }
 
-    override suspend fun createGroupRoom(name: String, friends: List<Friend>): Result<String> {
+    override suspend fun createGroupRoom(name: String?, friends: List<Friend>, isGroup: Boolean): Result<String> {
         val id = UUID.randomUUID().toString()
         val room = ChatRoom(
             id = id,
-            type = RoomType.GROUP,
-            title = name,
+            type = if (isGroup) RoomType.GROUP else RoomType.DIRECT,
+            // 목업은 나만 보니까 이름이 없으면 그냥 친구 이름으로
+            title = name ?: if (friends.size == 1) friends.single().name else friends.joinToString(", ") { it.givenName },
+            customName = name,
             members = listOf(me) + friends.map { RoomMember(it.id, it.name) },
             lastMessage = "",
             lastAt = LocalDateTime.now(clock),
         )
         rooms.update { it + room }
         return Result.success(id)
+    }
+
+    override suspend fun findDirectRoom(friendId: String): String? =
+        rooms.value.firstOrNull { room ->
+            room.type == RoomType.DIRECT && room.members.size == 2 && room.members.any { it.id == friendId }
+        }?.id
+
+    override suspend fun renameRoom(roomId: String, name: String?): Result<Unit> {
+        rooms.update { list ->
+            list.map { room ->
+                if (room.id != roomId) room
+                else room.copy(
+                    title = name ?: room.members.filterNot { it.isMe }.joinToString(", ") { it.name },
+                    customName = name,
+                )
+            }
+        }
+        return Result.success(Unit)
     }
 
     private fun append(roomId: String, newMessages: List<RoomMessage>) {

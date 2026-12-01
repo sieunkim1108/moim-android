@@ -12,6 +12,13 @@ import com.moim.app.feature.meetup.domain.MeetupRepository
 import com.moim.app.feature.meetup.domain.model.BusyBlock
 import com.moim.app.feature.meetup.domain.model.MeetupCandidate
 import com.moim.app.feature.meetup.domain.model.MeetupMember
+import com.moim.app.feature.dm.data.FakeDmRepository
+import com.moim.app.feature.meetup.domain.model.MeetupVote
+import com.moim.app.feature.meetup.domain.model.VoteOption
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import javax.inject.Singleton
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -29,6 +36,7 @@ import javax.inject.Inject
  * 나: 내 일정 전체 / 친구: 친구 일정 (비공개는 이미 내용이 지워져 옴)
  * Supabase에서는 SupabaseMeetupRepository가 서버 함수(room_busy_blocks)로 바쁜 시간만 받는다.
  */
+@Singleton
 class FakeMeetupRepository @Inject constructor(
     private val dmRepository: DmRepository,
     private val scheduleRepository: ScheduleRepository,
@@ -53,6 +61,78 @@ class FakeMeetupRepository @Inject constructor(
             val time = DateTimeFormatter.ofPattern("a h시", Locale.KOREAN)
             val text = "📅 $day ${candidate.start.format(time)} ~ ${candidate.end.format(time)} 모임으로 정했어! 캘린더에 넣어 뒀어 💙"
             dmRepository.postBotMessages(roomId, listOf(RoomMessage.Bot(UUID.randomUUID().toString(), LocalDateTime.now(clock), text)))
+        }
+    }
+
+    // ---------- 투표 (목업: 메모리에만 저장, 나 혼자 투표) ----------
+
+    private val votes = MutableStateFlow<List<MeetupVote>>(emptyList())
+
+    override fun observeVotes(roomId: String): Flow<List<MeetupVote>> =
+        votes.map { list -> list.filter { it.roomId == roomId } }
+
+    override suspend fun createVote(
+        roomId: String,
+        title: String,
+        candidates: List<MeetupCandidate>,
+        reasons: List<String>,
+    ): Result<String> {
+        if (votes.value.any { it.roomId == roomId && !it.isConfirmed }) {
+            return Result.failure(IllegalStateException("이미 진행 중인 투표가 있어요"))
+        }
+        val vote = MeetupVote(
+            id = UUID.randomUUID().toString(),
+            roomId = roomId,
+            title = title,
+            createdByMe = true,
+            options = candidates.mapIndexed { i, c ->
+                VoteOption(
+                    id = UUID.randomUUID().toString(),
+                    start = c.date.atTime(c.start),
+                    end = c.date.atTime(c.end),
+                    reason = reasons.getOrNull(i),
+                    voterIds = emptySet(),
+                    votedByMe = false,
+                )
+            },
+        )
+        votes.update { it + vote }
+        dmRepository.postBotMessages(
+            roomId,
+            listOf(RoomMessage.MeetupVote(UUID.randomUUID().toString(), LocalDateTime.now(clock), vote.id)),
+        )
+        return Result.success(vote.id)
+    }
+
+    override suspend fun setVote(optionId: String, vote: Boolean): Result<Unit> {
+        votes.update { list ->
+            list.map { v ->
+                v.copy(
+                    options = v.options.map { o ->
+                        if (o.id != optionId) o
+                        else o.copy(
+                            voterIds = if (vote) o.voterIds + ME else o.voterIds - ME,
+                            votedByMe = vote,
+                        )
+                    },
+                )
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun confirmVote(meetupId: String, optionId: String): Result<Unit> {
+        val vote = votes.value.firstOrNull { it.id == meetupId } ?: return Result.failure(NoSuchElementException())
+        val option = vote.options.firstOrNull { it.id == optionId } ?: return Result.failure(NoSuchElementException())
+        val candidate = MeetupCandidate(
+            date = option.start.toLocalDate(),
+            start = option.start.toLocalTime(),
+            end = option.end.toLocalTime(),
+            availableMemberIds = option.voterIds.toList(),
+            totalMembers = option.voterIds.size,
+        )
+        return confirm(vote.roomId, vote.title, candidate, option.reason.orEmpty()).onSuccess {
+            votes.update { list -> list.map { if (it.id == meetupId) it.copy(confirmedOptionId = optionId) else it } }
         }
     }
 
@@ -90,3 +170,5 @@ class FakeMeetupRepository @Inject constructor(
                 )
             }
 }
+
+private const val ME = FakeDmRepository.ME_ID

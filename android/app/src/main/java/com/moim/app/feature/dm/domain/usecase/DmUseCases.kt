@@ -65,24 +65,45 @@ class ObserveInvitableFriendsUseCase @Inject constructor(private val friendRepos
 }
 
 /**
- * 단체 채팅방 만들기.
+ * 채팅방 만들기.
  * - 친구를 한 명 이상 골라야 한다
- * - 방 이름을 비워 두면 친구 이름으로 자동으로 짓는다 (예: "시은, 지원")
+ * - 친구 한 명 + 이름 없음 → 1:1 방. 그 친구와 1:1 방이 이미 있으면 새로 만들지 않고 그 방으로 간다
+ *   (이름을 직접 정했으면 둘이어도 단체방으로 만든다: "발표 준비방" 같은 용도)
+ * - 방 이름을 비워 두면 이름 없이 만든다 → 보는 사람마다 "나를 뺀 멤버 이름"으로 보인다
+ *   (예전에는 만든 사람 기준으로 "채원"처럼 저장해서, 채원 화면에도 "채원"이 떴다)
  */
 class CreateGroupRoomUseCase @Inject constructor(private val repository: DmRepository) {
     suspend operator fun invoke(name: String, friends: List<Friend>): Result<String> {
         val invitees = friends.distinctBy { it.id }
         if (invitees.isEmpty()) return Result.failure(IllegalArgumentException("no friends selected"))
-        val title = name.trim().ifEmpty { defaultName(invitees) }.take(MAX_NAME_LENGTH)
+        val title = name.trim().take(MAX_NAME_LENGTH).ifEmpty { null }
+        if (invitees.size == 1 && title == null) {
+            val friend = invitees.single()
+            repository.findDirectRoom(friend.id)?.let { return Result.success(it) }
+            return repository.createGroupRoom(null, invitees, isGroup = false)
+        }
         return repository.createGroupRoom(title, invitees)
     }
 
     companion object {
         const val MAX_NAME_LENGTH = 30
 
+        /** 이름을 비워 두면 (내 화면에서) 이렇게 보인다는 안내용. 한 명이면 그 사람 이름 그대로 */
         fun defaultName(friends: List<Friend>): String {
+            if (friends.size == 1) return friends.single().name
             val joined = friends.joinToString(", ") { it.givenName }
             return if (joined.length <= MAX_NAME_LENGTH) joined else joined.take(MAX_NAME_LENGTH - 1) + "…"
         }
+    }
+}
+
+/**
+ * 채팅방 이름 바꾸기 (단체방만).
+ * 앞뒤 공백을 지우고 최대 30자. 비우면 이름을 지운다 → 보는 사람마다 멤버 이름으로 보인다.
+ */
+class RenameRoomUseCase @Inject constructor(private val repository: DmRepository) {
+    suspend operator fun invoke(roomId: String, name: String): Result<Unit> {
+        val cleaned = name.trim().take(CreateGroupRoomUseCase.MAX_NAME_LENGTH).ifEmpty { null }
+        return repository.renameRoom(roomId, cleaned)
     }
 }

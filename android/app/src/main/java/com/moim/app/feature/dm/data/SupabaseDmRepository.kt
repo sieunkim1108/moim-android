@@ -31,6 +31,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Clock
@@ -141,15 +143,38 @@ class SupabaseDmRepository @Inject constructor(
      * 1) chat_rooms에 방을 만들고(만든 사람 = 나) id를 받는다
      * 2) room_members에 나와 친구들을 넣는다 (RLS: 방장만, 그리고 친구만 초대 가능)
      */
-    override suspend fun createGroupRoom(name: String, friends: List<Friend>): Result<String> = runCatching {
+    override suspend fun createGroupRoom(name: String?, friends: List<Friend>, isGroup: Boolean): Result<String> = runCatching {
         val me = myId ?: error("로그인이 필요해요")
         val room = supabase.from("chat_rooms")
-            .insert(RoomInsert(name = name, isGroup = true, createdBy = me)) { select() }
+            .insert(RoomInsert(name = name, isGroup = isGroup, createdBy = me)) { select() }
             .decodeSingle<RoomIdRow>()
         val memberIds = (listOf(me) + friends.map { it.id }).distinct()
         supabase.from("room_members").insert(memberIds.map { RoomMemberInsert(roomId = room.id, userId = it) })
         refreshRooms()
         room.id
+    }
+
+    /**
+     * 이름 바꾸기. RLS("만든 사람 이름 변경") 때문에 만든 사람이 아니면 0줄이 바뀐다
+     * → 바뀐 줄을 돌려받아서 비어 있으면 권한 없음으로 알려 준다.
+     */
+    override suspend fun renameRoom(roomId: String, name: String?): Result<Unit> = runCatching {
+        val changed = supabase.from("chat_rooms")
+            .update(RoomNamePatch(name)) {
+                select()
+                filter { eq("id", roomId) }
+            }
+            .decodeList<RoomIdRow>()
+        if (changed.isEmpty()) throw DmRepository.RenameNotAllowed()
+        refreshRooms()
+    }
+
+    /** 방 목록에서 "나 + 이 친구" 둘만 있는 1:1 방을 찾는다 (목록을 아직 안 읽었으면 먼저 읽는다) */
+    override suspend fun findDirectRoom(friendId: String): String? {
+        if (rooms.value.isEmpty()) refreshRooms()
+        return rooms.value.firstOrNull { room ->
+            room.type == RoomType.DIRECT && room.members.size == 2 && room.members.any { it.id == friendId }
+        }?.id
     }
 
     private suspend fun refreshRooms() {
@@ -177,6 +202,11 @@ class SupabaseDmRepository @Inject constructor(
         val at = createdAt.fromDbTime()
         return when {
             senderId == null && cardType == "meetup_suggestion" -> RoomMessage.MeetupSuggestion(id, at)
+            // 투표 카드: card_payload의 meetup_id로 어떤 투표인지 안다 (create_meetup_vote 함수가 넣음)
+            senderId == null && cardType == "meetup_vote" ->
+                cardPayload?.get("meetup_id")?.jsonPrimitive?.contentOrNull
+                    ?.let { RoomMessage.MeetupVote(id, at, it) }
+                    ?: RoomMessage.Bot(id, at, content)
             senderId == null -> RoomMessage.Bot(id, at, content)
             else -> RoomMessage.Text(
                 id = id,
@@ -203,14 +233,15 @@ private data class RoomRow(
     @SerialName("has_active_vote") val hasActiveVote: Boolean = false,
 ) {
     fun toModel(myId: String?): ChatRoom {
-        val other = members.firstOrNull { it.id != myId }
+        val others = members.filter { it.id != myId }
+        val other = others.firstOrNull()
         return ChatRoom(
             id = id,
             type = if (isGroup) RoomType.GROUP else RoomType.DIRECT,
-            // 1:1 방은 이름이 없어서 상대 이름을 제목으로
-            title = name ?: other?.name ?: "채팅방",
+            title = roomTitle(name, others.map { it.name }),
+            customName = name?.takeIf { it.isNotBlank() },
             subtitle = if (isGroup) null else other?.major,
-            members = members.map { RoomMember(it.id, it.name, isMe = it.id == myId) },
+            members = members.map { RoomMember(it.id, it.name, isMe = it.id == myId, avatarUrl = it.avatarUrl) },
             lastSenderName = lastSenderName?.let { if (it.length >= 3 && it != "눈송이") it.drop(1) else it },
             lastMessage = lastContent,
             lastAt = lastAt.fromDbTime(),
@@ -221,7 +252,12 @@ private data class RoomRow(
 }
 
 @Serializable
-private data class MemberRow(val id: String, val name: String, val major: String? = null)
+private data class MemberRow(
+    val id: String,
+    val name: String,
+    val major: String? = null,
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+)
 
 @Serializable
 private data class MessageRow(
@@ -243,7 +279,7 @@ private data class MessageInsert(
 
 @Serializable
 private data class RoomInsert(
-    val name: String,
+    val name: String?, // null이면 보는 사람마다 멤버 이름으로 보인다
     @SerialName("is_group") val isGroup: Boolean,
     @SerialName("created_by") val createdBy: String,
 )
@@ -251,8 +287,24 @@ private data class RoomInsert(
 @Serializable
 private data class RoomIdRow(val id: String)
 
+/** 이름 칸만 바꿀 때 (null이면 이름 지우기) */
+@Serializable
+private data class RoomNamePatch(val name: String?)
+
 @Serializable
 private data class RoomMemberInsert(
     @SerialName("room_id") val roomId: String,
     @SerialName("user_id") val userId: String,
 )
+
+/**
+ * 채팅방 제목. 보는 사람마다 다를 수 있다 (카톡처럼).
+ * - 이름을 정한 방: 그 이름
+ * - 이름이 없는 방: 나를 뺀 멤버 이름. 상대가 한 명이면 그 사람 이름 (1:1처럼), 여럿이면 "채원, 지원"
+ */
+internal fun roomTitle(name: String?, otherNames: List<String>): String = when {
+    !name.isNullOrBlank() -> name
+    otherNames.isEmpty() -> "채팅방"
+    otherNames.size == 1 -> otherNames.single()
+    else -> otherNames.joinToString(", ") { if (it.length >= 3) it.drop(1) else it }
+}
