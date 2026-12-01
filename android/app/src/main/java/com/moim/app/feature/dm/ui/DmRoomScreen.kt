@@ -111,6 +111,7 @@ fun DmRoomRoute(
     onBack: () -> Unit,
     onMeetupClick: (String) -> Unit,
     onProfileClick: () -> Unit,
+    onCalendarClick: () -> Unit = {},
     viewModel: DmRoomViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -119,6 +120,7 @@ fun DmRoomRoute(
         onBack = onBack,
         onMeetupClick = { onMeetupClick(viewModel.roomId) },
         onProfileClick = onProfileClick,
+        onCalendarClick = onCalendarClick,
         onInputChange = viewModel::onInputChange,
         onSend = viewModel::onSend,
         onSuggestionSelect = viewModel::onSuggestionSelect,
@@ -152,6 +154,7 @@ fun DmRoomScreen(
     onMessageShown: () -> Unit = {},
     onRename: (String) -> Unit = {},
     onPhotoPicked: (String) -> Unit = {},
+    onCalendarClick: () -> Unit = {},
 ) {
     val room = uiState.room
     // [+] → 안드로이드 사진 선택기 (갤러리). 저장공간 권한이 필요 없다
@@ -219,8 +222,14 @@ fun DmRoomScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
+                    // 왼쪽 위: [←] [캘린더]. 캘린더를 누르면 내 캘린더 화면으로 바로 간다
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
+                        }
+                        IconButton(onClick = onCalendarClick) {
+                            Icon(Icons.Outlined.CalendarMonth, contentDescription = stringResource(R.string.main_open_calendar), tint = Navy)
+                        }
                     }
                 },
                 title = {
