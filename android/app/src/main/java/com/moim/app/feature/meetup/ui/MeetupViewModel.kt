@@ -12,6 +12,7 @@ import com.moim.app.feature.meetup.domain.MeetupScheduler
 import com.moim.app.feature.meetup.domain.model.MeetupMember
 import com.moim.app.feature.meetup.domain.model.TimeRange
 import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupUseCase
+import com.moim.app.feature.meetup.domain.usecase.CreateMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ExplainedCandidate
 import com.moim.app.feature.meetup.domain.usecase.ObserveMeetupMembersUseCase
 import com.moim.app.feature.meetup.domain.usecase.RecommendMeetupUseCase
@@ -35,7 +36,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
 
-enum class MeetupMessage { CONFIRM_FAILED }
+enum class MeetupMessage { CONFIRM_FAILED, VOTE_FAILED }
 
 data class MeetupUiState(
     val today: LocalDate,
@@ -47,10 +48,13 @@ data class MeetupUiState(
     val recommendations: List<ExplainedCandidate>? = null, // null = 계산 중
     val selectedRecommendation: Int = 0,
     val durationMinutes: Long = RecommendMeetupUseCase.DEFAULT_DURATION_MINUTES, // 희망 소요시간 (슬라이더)
-    val isConfirming: Boolean = false,
+    val isConfirming: Boolean = false, // 확정 또는 투표 만드는 중
     val confirmed: Boolean = false, // true면 화면이 채팅방으로 돌아간다
     val message: MeetupMessage? = null,
 ) {
+    /** 후보가 2개 이상이어야 투표를 만들 수 있다 (1개면 바로 확정만 가능) */
+    val canVote: Boolean get() = (recommendations?.size ?: 0) >= CreateMeetupVoteUseCase.MIN_OPTIONS
+
     /** 선택한 날 전원이 비는 시간대 */
     val commonFree: List<TimeRange> get() = MeetupScheduler.commonFreeRanges(members, selectedDate)
 
@@ -84,6 +88,7 @@ class MeetupViewModel @Inject constructor(
     observeMembers: ObserveMeetupMembersUseCase,
     private val recommend: RecommendMeetupUseCase,
     private val confirmMeetup: ConfirmMeetupUseCase,
+    private val createVote: CreateMeetupVoteUseCase,
     clock: Clock,
 ) : ViewModel() {
 
@@ -164,6 +169,23 @@ class MeetupViewModel @Inject constructor(
             confirmMeetup(room.id, room.title, picked.candidate, picked.reason)
                 .onSuccess { local.update { it.copy(isConfirming = false, confirmed = true) } }
                 .onFailure { local.update { it.copy(isConfirming = false, message = MeetupMessage.CONFIRM_FAILED) } }
+        }
+    }
+
+    /**
+     * [투표 올리기] — 추천 후보 여러 개(최대 3개)로 채팅방에 투표 카드를 올린다.
+     * 성공하면 confirmed = true → 기존과 똑같이 채팅방으로 돌아가고, 거기서 투표 카드가 보인다.
+     */
+    fun onCreateVote() {
+        val state = uiState.value
+        val room = state.room ?: return
+        val candidates = state.recommendations ?: return
+        if (!state.canVote || state.isConfirming) return
+        local.update { it.copy(isConfirming = true) }
+        viewModelScope.launch {
+            createVote(room.id, room.title, candidates)
+                .onSuccess { local.update { it.copy(isConfirming = false, confirmed = true) } }
+                .onFailure { local.update { it.copy(isConfirming = false, message = MeetupMessage.VOTE_FAILED) } }
         }
     }
 

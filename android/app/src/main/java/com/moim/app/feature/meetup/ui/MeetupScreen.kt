@@ -44,6 +44,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -118,6 +119,7 @@ fun MeetupRoute(
         onNextMonth = viewModel::onNextMonth,
         onRecommendationSelect = viewModel::onRecommendationSelect,
         onConfirm = viewModel::onConfirm,
+        onCreateVote = viewModel::onCreateVote,
         onMessageShown = viewModel::onMessageShown,
         onDurationChange = viewModel::onDurationChange,
     )
@@ -140,14 +142,15 @@ fun MeetupScreen(
     onMessageShown: () -> Unit,
     modifier: Modifier = Modifier,
     onDurationChange: (Long) -> Unit = {},
+    onCreateVote: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val failText = stringResource(R.string.meetup_confirm_failed)
+    val confirmFailText = stringResource(R.string.meetup_confirm_failed)
+    val voteFailText = stringResource(R.string.meetup_vote_failed)
     LaunchedEffect(uiState.message) {
-        if (uiState.message != null) {
-            onMessageShown()
-            snackbarHostState.showSnackbar(failText)
-        }
+        val message = uiState.message ?: return@LaunchedEffect
+        onMessageShown()
+        snackbarHostState.showSnackbar(if (message == MeetupMessage.VOTE_FAILED) voteFailText else confirmFailText)
     }
     val memberCount = uiState.members.size
 
@@ -179,8 +182,10 @@ fun MeetupScreen(
         },
         bottomBar = {
             ConfirmBar(
-                enabled = !uiState.recommendations.isNullOrEmpty() && !uiState.isConfirming,
+                canVote = uiState.canVote && !uiState.isConfirming,
+                canConfirm = !uiState.recommendations.isNullOrEmpty() && !uiState.isConfirming,
                 isLoading = uiState.isConfirming,
+                onCreateVote = onCreateVote,
                 onConfirm = onConfirm,
             )
         },
@@ -478,7 +483,13 @@ private fun RecommendationItem(item: ExplainedCandidate, isBest: Boolean, select
 }
 
 @Composable
-private fun ConfirmBar(enabled: Boolean, isLoading: Boolean, onConfirm: () -> Unit) {
+private fun ConfirmBar(
+    canVote: Boolean,
+    canConfirm: Boolean,
+    isLoading: Boolean,
+    onCreateVote: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -488,9 +499,10 @@ private fun ConfirmBar(enabled: Boolean, isLoading: Boolean, onConfirm: () -> Un
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // 기본 버튼: 후보들로 투표 올리기
         Button(
-            onClick = onConfirm,
-            enabled = enabled,
+            onClick = onCreateVote,
+            enabled = canVote,
             shape = RoundedCornerShape(20.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Navy, contentColor = White),
             modifier = Modifier
@@ -500,14 +512,22 @@ private fun ConfirmBar(enabled: Boolean, isLoading: Boolean, onConfirm: () -> Un
             if (isLoading) {
                 CircularProgressIndicator(color = White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
             } else {
-                Text(stringResource(R.string.meetup_confirm), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.meetup_vote), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
             }
         }
+        // 보조 버튼: 이미 합의했으면 선택한 시간으로 바로 확정 (기존 기능)
+        TextButton(onClick = onConfirm, enabled = canConfirm) {
+            Text(stringResource(R.string.meetup_confirm), style = MaterialTheme.typography.labelLarge, color = if (canConfirm) Navy else TextSecondary)
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Icon(Icons.Outlined.Info, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
-            Text(stringResource(R.string.meetup_confirm_note), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(
+                stringResource(if (canVote || isLoading) R.string.meetup_vote_note else R.string.meetup_vote_need_two),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+            )
         }
     }
 }
