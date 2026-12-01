@@ -18,6 +18,9 @@ interface DmRepository {
     /** 내가 글을 보낸다 */
     suspend fun sendMessage(roomId: String, text: String): Result<Unit>
 
+    /** 내가 사진을 보낸다. [jpeg]: 이미 압축한 사진 */
+    suspend fun sendPhoto(roomId: String, jpeg: ByteArray): Result<Unit>
+
     /** 눈송이가 방에 글/추천 카드를 남긴다 (모임 확정 안내 등) */
     suspend fun postBotMessages(roomId: String, messages: List<RoomMessage>): Result<Unit>
 

@@ -1,6 +1,10 @@
 package com.moim.app.feature.dm.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
@@ -53,7 +57,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.onFocusChanged
@@ -83,6 +86,8 @@ import com.moim.app.feature.meetup.domain.model.MeetupVote
 import com.moim.app.feature.meetup.domain.model.VoteOption
 import com.moim.app.ui.component.ProfileAvatar
 import com.moim.app.ui.component.NunsongiAvatar
+import com.moim.app.ui.component.ChatPhoto
+import com.moim.app.ui.component.PhotoViewerDialog
 import com.moim.app.ui.theme.MoimDimens
 import com.moim.app.ui.theme.MoimTheme
 import com.moim.app.ui.theme.Navy
@@ -93,7 +98,6 @@ import com.moim.app.ui.theme.SurfaceContainer
 import com.moim.app.ui.theme.TextPrimary
 import com.moim.app.ui.theme.TextSecondary
 import com.moim.app.ui.theme.White
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -107,6 +111,7 @@ fun DmRoomRoute(
     onBack: () -> Unit,
     onMeetupClick: (String) -> Unit,
     onProfileClick: () -> Unit,
+    onCalendarClick: () -> Unit = {},
     viewModel: DmRoomViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -115,6 +120,7 @@ fun DmRoomRoute(
         onBack = onBack,
         onMeetupClick = { onMeetupClick(viewModel.roomId) },
         onProfileClick = onProfileClick,
+        onCalendarClick = onCalendarClick,
         onInputChange = viewModel::onInputChange,
         onSend = viewModel::onSend,
         onSuggestionSelect = viewModel::onSuggestionSelect,
@@ -123,6 +129,7 @@ fun DmRoomRoute(
         onConfirmVote = viewModel::onConfirmVote,
         onMessageShown = viewModel::onMessageShown,
         onRename = viewModel::onRename,
+        onPhotoPicked = viewModel::onPhotoPicked,
     )
 }
 
@@ -146,14 +153,19 @@ fun DmRoomScreen(
     onConfirmVote: (MeetupVote) -> Unit = {},
     onMessageShown: () -> Unit = {},
     onRename: (String) -> Unit = {},
+    onPhotoPicked: (String) -> Unit = {},
+    onCalendarClick: () -> Unit = {},
 ) {
     val room = uiState.room
+    // [+] → 안드로이드 사진 선택기 (갤러리). 저장공간 권한이 필요 없다
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onPhotoPicked(uri.toString())
+    }
+    // 크게 보고 있는 사진 주소 (null = 닫힘)
+    var viewingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
     // 이름 바꾸기 창이 열려 있는지 (화면 안에서만 쓰는 상태)
     var showRename by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val comingSoon = stringResource(R.string.main_coming_soon)
-    val showComingSoon: () -> Unit = { scope.launch { snackbarHostState.showSnackbar(comingSoon) } }
 
     // 투표 관련 안내 (보여 준 다음에 지운다)
     val messageText = uiState.message?.let {
@@ -167,6 +179,7 @@ fun DmRoomScreen(
                 RoomMessageEvent.RENAMED -> R.string.room_renamed
                 RoomMessageEvent.RENAME_NOT_ALLOWED -> R.string.room_rename_not_allowed
                 RoomMessageEvent.RENAME_FAILED -> R.string.room_rename_failed
+                RoomMessageEvent.PHOTO_FAILED -> R.string.room_photo_failed
             },
         )
     }
@@ -188,6 +201,8 @@ fun DmRoomScreen(
     // 추천 카드가 여러 개면 마지막 것만 보여 준다 (예전 카드는 같은 내용이라)
     val lastSuggestionId = uiState.messages.lastOrNull { it is RoomMessage.MeetupSuggestion }?.id
 
+    viewingPhoto?.let { url -> PhotoViewerDialog(url, onDismiss = { viewingPhoto = null }) }
+
     if (showRename && room != null) {
         RenameRoomDialog(
             // 직접 정한 이름이 있을 때만 채워 둔다 (멤버 이름으로 보이는 방은 빈칸으로 시작)
@@ -207,8 +222,14 @@ fun DmRoomScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
+                    // 왼쪽 위: [←] [캘린더]. 캘린더를 누르면 내 캘린더 화면으로 바로 간다
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = TextPrimary)
+                        }
+                        IconButton(onClick = onCalendarClick) {
+                            Icon(Icons.Outlined.CalendarMonth, contentDescription = stringResource(R.string.main_open_calendar), tint = Navy)
+                        }
                     }
                 },
                 title = {
@@ -282,7 +303,10 @@ fun DmRoomScreen(
                     text = uiState.input,
                     onTextChange = onInputChange,
                     onSend = onSend,
-                    onAttach = showComingSoon,
+                    onAttach = {
+                        pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    isSendingPhoto = uiState.isSendingPhoto,
                     // 😊: 이모지 판 열기/닫기. 열 때는 입력칸 포커스를 풀어서 키보드를 내린다
                     // (그래야 입력칸을 다시 누르면 포커스가 생기면서 판이 닫힌다)
                     onEmoji = {
@@ -334,6 +358,23 @@ fun DmRoomScreen(
                             // 보낸 사람 사진은 방 멤버 목록에서 찾는다
                             val avatarUrl = room?.members?.firstOrNull { it.id == message.senderId }?.avatarUrl
                             OtherBubble(message.senderId, message.senderName, avatarUrl, message.text, message.sentAt)
+                        }
+                    }
+                    is RoomMessage.Photo -> {
+                        if (message.isMine) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                ChatPhoto(message.imageUrl, message.sentAt.format(TimeFormat), mine = true, onClick = { viewingPhoto = message.imageUrl })
+                            }
+                        } else {
+                            val avatarUrl = room?.members?.firstOrNull { it.id == message.senderId }?.avatarUrl
+                            Row {
+                                ProfileAvatar(message.senderName, message.senderId, avatarUrl, size = 40.dp)
+                                Spacer(Modifier.width(MoimDimens.SpaceSm))
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(message.senderName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    ChatPhoto(message.imageUrl, message.sentAt.format(TimeFormat), mine = false, onClick = { viewingPhoto = message.imageUrl })
+                                }
+                            }
                         }
                     }
                     is RoomMessage.Bot -> BotBubble(message.text, message.sentAt)
@@ -454,6 +495,7 @@ private fun RoomInputBar(
     onEmoji: () -> Unit,
     modifier: Modifier = Modifier,
     emojiOpen: Boolean = false,
+    isSendingPhoto: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -465,9 +507,21 @@ private fun RoomInputBar(
     ) {
         IconButton(
             onClick = onAttach,
-            colors = IconButtonDefaults.iconButtonColors(containerColor = White, contentColor = TextSecondary),
+            enabled = !isSendingPhoto,
+            colors = IconButtonDefaults.iconButtonColors(
+                containerColor = White,
+                contentColor = TextSecondary,
+                disabledContainerColor = White,
+            ),
             modifier = Modifier.size(48.dp),
-        ) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.room_attach)) }
+        ) {
+            // 사진을 올리는 동안은 + 대신 빙글빙글
+            if (isSendingPhoto) {
+                CircularProgressIndicator(color = Navy, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+            } else {
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.room_attach))
+            }
+        }
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -536,6 +590,8 @@ private fun DmRoomScreenPreview() {
                     RoomMessage.Text("3", now.plusMinutes(3), "me", "나", "나 시험 끝나고 아무 때나!", true),
                     RoomMessage.Bot("4", now.plusMinutes(3), "내가 셋 일정 비교해 볼게! 👀"),
                     RoomMessage.MeetupSuggestion("5", now.plusMinutes(3)),
+                    RoomMessage.Photo("6", now.plusMinutes(4), "a", "시은", null, false),
+                    RoomMessage.Photo("7", now.plusMinutes(5), "me", "나", null, true),
                 ),
                 suggestions = emptyList(),
             ),

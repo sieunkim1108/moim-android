@@ -11,6 +11,7 @@ import com.moim.app.feature.dm.domain.DmRepository
 import com.moim.app.feature.dm.domain.usecase.ObserveRoomUseCase
 import com.moim.app.feature.dm.domain.usecase.RenameRoomUseCase
 import com.moim.app.feature.dm.domain.usecase.SendRoomMessageUseCase
+import com.moim.app.feature.dm.domain.usecase.SendRoomPhotoUseCase
 import com.moim.app.feature.meetup.domain.model.MeetupVote
 import com.moim.app.feature.meetup.domain.model.VoteOption
 import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupVoteUseCase
@@ -45,6 +46,7 @@ data class DmRoomUiState(
     val selectedSuggestion: Int = 0,
     val votes: List<MeetupVote> = emptyList(), // 이 방의 투표들 (투표 카드가 meetupId로 찾아 쓴다)
     val isCreatingVote: Boolean = false,
+    val isSendingPhoto: Boolean = false, // 사진 올리는 중 (+ 버튼 대신 로딩 표시)
     val message: RoomMessageEvent? = null, // 아래에 잠깐 띄울 안내
 )
 
@@ -52,6 +54,7 @@ data class DmRoomUiState(
 enum class RoomMessageEvent {
     VOTE_NOT_ENOUGH, VOTE_ALREADY_OPEN, VOTE_FAILED, VOTE_CONFIRMED, CONFIRM_FAILED,
     RENAMED, RENAME_NOT_ALLOWED, RENAME_FAILED,
+    PHOTO_FAILED,
 }
 
 private data class RoomLocal(
@@ -59,6 +62,7 @@ private data class RoomLocal(
     val suggestions: List<ExplainedCandidate>? = null,
     val selectedSuggestion: Int = 0,
     val isCreatingVote: Boolean = false,
+    val isSendingPhoto: Boolean = false,
     val message: RoomMessageEvent? = null,
 )
 
@@ -68,6 +72,7 @@ class DmRoomViewModel @Inject constructor(
     observeRoom: ObserveRoomUseCase,
     observeMembers: ObserveMeetupMembersUseCase,
     private val sendMessage: SendRoomMessageUseCase,
+    private val sendPhoto: SendRoomPhotoUseCase,
     private val recommend: RecommendMeetupUseCase,
     observeVotes: ObserveMeetupVotesUseCase,
     private val createVote: CreateMeetupVoteUseCase,
@@ -97,6 +102,7 @@ class DmRoomViewModel @Inject constructor(
             selectedSuggestion = l.selectedSuggestion,
             votes = votes,
             isCreatingVote = l.isCreatingVote,
+            isSendingPhoto = l.isSendingPhoto,
             message = l.message,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DmRoomUiState(today = today))
@@ -121,6 +127,18 @@ class DmRoomViewModel @Inject constructor(
         if (text.isBlank()) return
         local.update { it.copy(input = "") }
         viewModelScope.launch { sendMessage(room, text) }
+    }
+
+    /** [+] → 갤러리에서 사진을 고르면 호출된다. [uri]: 사진 선택기가 돌려준 content:// 주소 */
+    fun onPhotoPicked(uri: String) {
+        if (local.value.isSendingPhoto) return
+        local.update { it.copy(isSendingPhoto = true) }
+        viewModelScope.launch {
+            val result = sendPhoto(roomId, uri)
+            local.update {
+                it.copy(isSendingPhoto = false, message = if (result.isFailure) RoomMessageEvent.PHOTO_FAILED else it.message)
+            }
+        }
     }
 
     fun onSuggestionSelect(index: Int) = local.update { it.copy(selectedSuggestion = index) }

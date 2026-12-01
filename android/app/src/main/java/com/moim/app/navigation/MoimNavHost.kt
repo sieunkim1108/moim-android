@@ -155,6 +155,7 @@ fun MoimNavHost(
                 onBack = { navController.popBackStack() },
                 onMeetupClick = { roomId -> navController.navigate(MoimRoute.Meetup(roomId)) },
                 onProfileClick = { navController.navigate(MoimRoute.Profile) },
+                onCalendarClick = { navController.navigate(MoimRoute.Calendar) { launchSingleTop = true } },
             )
         }
 

@@ -26,6 +26,9 @@ interface ChatBotRepository {
     /** 사용자 메시지에 대한 응답 */
     suspend fun reply(userText: String, context: BotContext): BotTurn
 
+    /** 사용자가 + 로 사진을 보냈을 때 */
+    suspend fun onPhotoReceived(context: BotContext): BotTurn
+
     /** [등록하기]를 눌러 일정이 저장된 뒤 (알림 제안 등) */
     suspend fun onSchedulesRegistered(drafts: List<ScheduleDraft>, context: BotContext): BotTurn
 

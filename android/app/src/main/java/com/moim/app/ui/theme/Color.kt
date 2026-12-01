@@ -53,3 +53,4 @@ val SelectedCard = Color(0xFFD6E6F8)          // 선택된 성향 카드 배경
 val InfoBanner = Color(0xFFE3F0FC)            // 알림 안내 배너
 val InfoBannerBorder = Color(0xFFC9DFF5)
 val ShadowNavy = Color(0x1A0B2F7A)            // 남색 빛 그림자 (rgba(11,47,122,0.1))
+val PhotoViewerBackground = Color(0xF0000000) // 사진 크게 보기 배경 (거의 검정)

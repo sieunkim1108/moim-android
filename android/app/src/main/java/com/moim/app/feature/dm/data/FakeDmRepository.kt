@@ -8,11 +8,14 @@ import com.moim.app.feature.dm.domain.model.ChatRoom
 import com.moim.app.feature.dm.domain.model.RoomMember
 import com.moim.app.feature.dm.domain.model.RoomMessage
 import com.moim.app.feature.dm.domain.model.RoomType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.Clock
 import java.time.LocalDateTime
 import java.util.UUID
@@ -69,6 +72,19 @@ class FakeDmRepository @Inject constructor(
             list.map { if (it.id == roomId) it.copy(lastSenderName = null, lastMessage = text, lastAt = sentAt) else it }
         }
         return Result.success(Unit)
+    }
+
+    /** 목업: 사진을 임시 파일로 저장하고 그 주소를 쓴다 (서버 없이 화면 확인용) */
+    override suspend fun sendPhoto(roomId: String, jpeg: ByteArray): Result<Unit> = runCatching {
+        val file = withContext(Dispatchers.IO) {
+            File.createTempFile("chat-photo-", ".jpg").apply { writeBytes(jpeg) }
+        }
+        val sentAt = LocalDateTime.now(clock)
+        val message = RoomMessage.Photo(UUID.randomUUID().toString(), sentAt, ME_ID, me.name, file.toURI().toString(), isMine = true)
+        append(roomId, listOf(message))
+        rooms.update { list ->
+            list.map { if (it.id == roomId) it.copy(lastSenderName = null, lastMessage = PHOTO_PREVIEW, lastAt = sentAt) else it }
+        }
     }
 
     override suspend fun postBotMessages(roomId: String, messages: List<RoomMessage>): Result<Unit> {
@@ -130,6 +146,8 @@ class FakeDmRepository @Inject constructor(
 
     companion object {
         const val ME_ID = "me"
+        /** 목록에 보이는 사진 글 미리보기 (서버의 my_rooms 함수도 같은 글자를 쓴다) */
+        const val PHOTO_PREVIEW = "사진"
         const val ROOM_SW = "room-sw"
         const val ROOM_BOT = "room-bot"
         const val ROOM_STUDY = "room-study"

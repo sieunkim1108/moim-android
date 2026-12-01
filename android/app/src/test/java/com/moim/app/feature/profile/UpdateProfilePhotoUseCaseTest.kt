@@ -31,6 +31,7 @@ class UpdateProfilePhotoUseCaseTest {
             lastUri = uri
             return result.getOrThrow()
         }
+        override suspend fun toChatJpeg(uri: String): ByteArray = error("채팅 사진은 이 테스트에서 안 씀")
     }
 
     /** updateProfilePhoto에 무엇이 넘어왔는지만 기억하는 가짜 저장소 */

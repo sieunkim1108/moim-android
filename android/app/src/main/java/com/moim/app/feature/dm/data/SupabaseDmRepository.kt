@@ -19,6 +19,8 @@ import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.decodeRecord
 import io.github.jan.supabase.realtime.postgresChangeFlow
 import io.github.jan.supabase.realtime.realtime
+import io.github.jan.supabase.storage.storage
+import io.ktor.http.ContentType
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +42,7 @@ import java.time.LocalDateTime
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Supabase 채팅방 저장소.
@@ -48,6 +51,8 @@ import javax.inject.Singleton
  * - RLS 때문에 내가 속한 방·메시지만 보인다
  * - 눈송이 글은 DB에 앱이 쓸 수 없다(서버만 씀). 그래서 "일정 비교해 볼게" 같은 안내는 이 기기에만 보여 준다.
  *   모임 확정 안내는 서버 함수(confirm_meetup)가 DB에 남겨서 모두에게 보인다.
+ * - 사진: 비공개 Storage 버킷 chat-photos/<방 id>/<내 uid>/<시각>.jpg 에 올리고 messages.image_path에 경로를 남긴다.
+ *   볼 때는 같은 방 멤버만 받을 수 있는 서명 주소(signed URL, [PHOTO_URL_VALID] 동안 유효)를 받아서 보여 준다.
  */
 @Singleton
 class SupabaseDmRepository @Inject constructor(
@@ -91,16 +96,18 @@ class SupabaseDmRepository @Inject constructor(
         launch {
             inserts.collect { action ->
                 val row = runCatching { action.decodeRecord<MessageRow>() }.getOrNull() ?: return@collect
-                messages.update { list -> if (list.any { it.id == row.id }) list else list + row.toModel(members) }
+                val urls = signPhotoUrls(listOf(row))
+                messages.update { list -> if (list.any { it.id == row.id }) list else list + row.toModel(members, urls) }
             }
         }
         channel.subscribe()
 
         // 구독을 먼저 걸고 나서 지난 글을 읽어야 그 사이에 온 글을 놓치지 않는다
-        val history = supabase.from("messages")
+        val historyRows = supabase.from("messages")
             .select { filter { eq("room_id", roomId) }; order("created_at", Order.ASCENDING); limit(200) }
             .decodeList<MessageRow>()
-            .map { it.toModel(members) }
+        val historyUrls = signPhotoUrls(historyRows) // 사진 주소는 한 번에 모아서 받는다
+        val history = historyRows.map { it.toModel(members, historyUrls) }
         messages.update { live -> (history + live).distinctBy { it.id } }
 
         try {
@@ -116,6 +123,40 @@ class SupabaseDmRepository @Inject constructor(
         val me = myId ?: error("로그인이 필요해요")
         supabase.from("messages").insert(MessageInsert(roomId = roomId, senderId = me, content = text))
         Unit
+    }
+
+    /**
+     * 사진 보내기.
+     * 1) Storage chat-photos/<방 id>/<내 uid>/<지금 시각>.jpg 로 올린다 (RLS: 내가 속한 방의 내 폴더만)
+     * 2) messages에 image_path를 넣어 글을 남긴다 → Realtime으로 방 사람들에게 바로 보인다
+     * 2가 실패하면 올린 파일은 지운다 (아무도 못 보는 파일이 남지 않게)
+     */
+    override suspend fun sendPhoto(roomId: String, jpeg: ByteArray): Result<Unit> = runCatching {
+        val me = myId ?: error("로그인이 필요해요")
+        val bucket = supabase.storage.from(PHOTO_BUCKET)
+        val path = "$roomId/$me/${System.currentTimeMillis()}.jpg"
+        bucket.upload(path, jpeg) {
+            upsert = false
+            contentType = ContentType.Image.JPEG
+        }
+        runCatching {
+            supabase.from("messages").insert(MessageInsert(roomId = roomId, senderId = me, content = "", imagePath = path))
+        }.onFailure { e ->
+            runCatching { bucket.delete(path) }
+            throw e
+        }
+        Unit
+    }
+
+    /** 사진 글들의 경로 → 서명 주소. 실패하면 빈 맵 (사진 칸이 회색으로 보인다) */
+    private suspend fun signPhotoUrls(rows: List<MessageRow>): Map<String, String> {
+        val paths = rows.mapNotNull { it.imagePath }.distinct()
+        if (paths.isEmpty()) return emptyMap()
+        return runCatching {
+            supabase.storage.from(PHOTO_BUCKET).createSignedUrls(PHOTO_URL_VALID, paths)
+                .filter { it.error == null }
+                .associate { it.path to it.signedURL }
+        }.getOrDefault(emptyMap())
     }
 
     override suspend fun postBotMessages(roomId: String, messages: List<RoomMessage>): Result<Unit> {
@@ -198,8 +239,9 @@ class SupabaseDmRepository @Inject constructor(
         lastAt = LocalDateTime.now(clock),
     )
 
-    private fun MessageRow.toModel(members: Map<String, MemberRow>): RoomMessage {
+    private fun MessageRow.toModel(members: Map<String, MemberRow>, photoUrls: Map<String, String> = emptyMap()): RoomMessage {
         val at = createdAt.fromDbTime()
+        val senderName = members[senderId]?.name?.let { if (it.length >= 3) it.drop(1) else it } ?: "알 수 없음"
         return when {
             senderId == null && cardType == "meetup_suggestion" -> RoomMessage.MeetupSuggestion(id, at)
             // 투표 카드: card_payload의 meetup_id로 어떤 투표인지 안다 (create_meetup_vote 함수가 넣음)
@@ -208,11 +250,19 @@ class SupabaseDmRepository @Inject constructor(
                     ?.let { RoomMessage.MeetupVote(id, at, it) }
                     ?: RoomMessage.Bot(id, at, content)
             senderId == null -> RoomMessage.Bot(id, at, content)
+            imagePath != null -> RoomMessage.Photo(
+                id = id,
+                sentAt = at,
+                senderId = senderId,
+                senderName = senderName,
+                imageUrl = photoUrls[imagePath],
+                isMine = senderId == myId,
+            )
             else -> RoomMessage.Text(
                 id = id,
                 sentAt = at,
                 senderId = senderId,
-                senderName = members[senderId]?.name?.let { if (it.length >= 3) it.drop(1) else it } ?: "알 수 없음",
+                senderName = senderName,
                 text = content,
                 isMine = senderId == myId,
             )
@@ -267,6 +317,7 @@ private data class MessageRow(
     val content: String = "",
     @SerialName("card_type") val cardType: String? = null,
     @SerialName("card_payload") val cardPayload: JsonObject? = null,
+    @SerialName("image_path") val imagePath: String? = null, // 사진 글이면 Storage 경로
     @SerialName("created_at") val createdAt: String,
 )
 
@@ -275,6 +326,7 @@ private data class MessageInsert(
     @SerialName("room_id") val roomId: String,
     @SerialName("sender_id") val senderId: String,
     val content: String,
+    @SerialName("image_path") val imagePath: String? = null,
 )
 
 @Serializable
@@ -296,6 +348,11 @@ private data class RoomMemberInsert(
     @SerialName("room_id") val roomId: String,
     @SerialName("user_id") val userId: String,
 )
+
+private const val PHOTO_BUCKET = "chat-photos"
+
+/** 사진 서명 주소 유효 시간. 방을 다시 열면 새로 받는다 */
+private val PHOTO_URL_VALID = 6.hours
 
 /**
  * 채팅방 제목. 보는 사람마다 다를 수 있다 (카톡처럼).
