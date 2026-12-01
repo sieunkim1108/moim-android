@@ -25,7 +25,20 @@ interface DmRepository {
 
     /**
      * 단체 채팅방을 만든다. 나는 자동으로 들어가고 friends를 초대한다.
+     * [name]이 null이면 이름 없는 방: 보는 사람마다 "나를 뺀 멤버 이름"으로 보인다.
      * 성공하면 새 방 id를 돌려준다.
      */
-    suspend fun createGroupRoom(name: String, friends: List<Friend>): Result<String>
+    suspend fun createGroupRoom(name: String?, friends: List<Friend>, isGroup: Boolean = true): Result<String>
+
+    /** 이 친구와의 1:1 방이 이미 있으면 그 방 id (없으면 null) */
+    suspend fun findDirectRoom(friendId: String): String?
+
+    /**
+     * 채팅방 이름 바꾸기. [name]이 null이면 이름을 지워서 멤버 이름으로 보이게 한다.
+     * DB 규칙상 방을 만든 사람만 바꿀 수 있다 (아니면 [RenameNotAllowed]).
+     */
+    suspend fun renameRoom(roomId: String, name: String?): Result<Unit>
+
+    /** 방을 만든 사람이 아니어서 이름을 못 바꿀 때 */
+    class RenameNotAllowed : IllegalStateException("채팅방을 만든 사람만 이름을 바꿀 수 있어요")
 }

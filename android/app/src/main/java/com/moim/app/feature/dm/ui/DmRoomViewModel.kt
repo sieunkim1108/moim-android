@@ -7,7 +7,9 @@ import androidx.navigation.toRoute
 import com.moim.app.feature.dm.domain.model.ChatRoom
 import com.moim.app.feature.dm.domain.model.RoomMessage
 import com.moim.app.feature.dm.domain.usecase.MarkRoomReadUseCase
+import com.moim.app.feature.dm.domain.DmRepository
 import com.moim.app.feature.dm.domain.usecase.ObserveRoomUseCase
+import com.moim.app.feature.dm.domain.usecase.RenameRoomUseCase
 import com.moim.app.feature.dm.domain.usecase.SendRoomMessageUseCase
 import com.moim.app.feature.meetup.domain.model.MeetupVote
 import com.moim.app.feature.meetup.domain.model.VoteOption
@@ -47,7 +49,10 @@ data class DmRoomUiState(
 )
 
 /** 채팅방 화면 아래에 잠깐 띄우는 안내 */
-enum class RoomMessageEvent { VOTE_NOT_ENOUGH, VOTE_ALREADY_OPEN, VOTE_FAILED, VOTE_CONFIRMED, CONFIRM_FAILED }
+enum class RoomMessageEvent {
+    VOTE_NOT_ENOUGH, VOTE_ALREADY_OPEN, VOTE_FAILED, VOTE_CONFIRMED, CONFIRM_FAILED,
+    RENAMED, RENAME_NOT_ALLOWED, RENAME_FAILED,
+}
 
 private data class RoomLocal(
     val input: String = "",
@@ -68,6 +73,7 @@ class DmRoomViewModel @Inject constructor(
     private val createVote: CreateMeetupVoteUseCase,
     private val toggleVote: ToggleMeetupVoteUseCase,
     private val confirmVote: ConfirmMeetupVoteUseCase,
+    private val renameRoom: RenameRoomUseCase,
     markRead: MarkRoomReadUseCase,
     clock: Clock,
 ) : ViewModel() {
@@ -157,4 +163,18 @@ class DmRoomViewModel @Inject constructor(
     }
 
     fun onMessageShown() = local.update { it.copy(message = null) }
+
+    // ---------- 채팅방 이름 ----------
+
+    /** 이름 바꾸기 창의 [저장]. 비우면 이름을 지워서 멤버 이름으로 보이게 한다 */
+    fun onRename(name: String) {
+        viewModelScope.launch {
+            renameRoom(roomId, name)
+                .onSuccess { local.update { it.copy(message = RoomMessageEvent.RENAMED) } }
+                .onFailure { e ->
+                    val event = if (e is DmRepository.RenameNotAllowed) RoomMessageEvent.RENAME_NOT_ALLOWED else RoomMessageEvent.RENAME_FAILED
+                    local.update { it.copy(message = event) }
+                }
+        }
+    }
 }

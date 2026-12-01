@@ -25,6 +25,7 @@ data class ChatRoom(
     val lastAt: LocalDateTime,
     val unreadCount: Int = 0,
     val hasActiveVote: Boolean = false, // "모임 투표중" 배지
+    val customName: String? = null, // 직접 정한 방 이름 (없으면 title은 멤버 이름으로 만든 것)
 )
 
 /** 채팅방 안 메시지 */

@@ -1,5 +1,10 @@
 package com.moim.app.feature.dm.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,6 +122,7 @@ fun DmRoomRoute(
         onToggleVote = viewModel::onToggleVote,
         onConfirmVote = viewModel::onConfirmVote,
         onMessageShown = viewModel::onMessageShown,
+        onRename = viewModel::onRename,
     )
 }
 
@@ -139,8 +145,11 @@ fun DmRoomScreen(
     onToggleVote: (MeetupVote, VoteOption) -> Unit = { _, _ -> },
     onConfirmVote: (MeetupVote) -> Unit = {},
     onMessageShown: () -> Unit = {},
+    onRename: (String) -> Unit = {},
 ) {
     val room = uiState.room
+    // 이름 바꾸기 창이 열려 있는지 (화면 안에서만 쓰는 상태)
+    var showRename by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val comingSoon = stringResource(R.string.main_coming_soon)
@@ -155,6 +164,9 @@ fun DmRoomScreen(
                 RoomMessageEvent.VOTE_FAILED -> R.string.vote_failed
                 RoomMessageEvent.VOTE_CONFIRMED -> R.string.vote_confirmed
                 RoomMessageEvent.CONFIRM_FAILED -> R.string.vote_confirm_failed
+                RoomMessageEvent.RENAMED -> R.string.room_renamed
+                RoomMessageEvent.RENAME_NOT_ALLOWED -> R.string.room_rename_not_allowed
+                RoomMessageEvent.RENAME_FAILED -> R.string.room_rename_failed
             },
         )
     }
@@ -176,6 +188,18 @@ fun DmRoomScreen(
     // 추천 카드가 여러 개면 마지막 것만 보여 준다 (예전 카드는 같은 내용이라)
     val lastSuggestionId = uiState.messages.lastOrNull { it is RoomMessage.MeetupSuggestion }?.id
 
+    if (showRename && room != null) {
+        RenameRoomDialog(
+            // 직접 정한 이름이 있을 때만 채워 둔다 (멤버 이름으로 보이는 방은 빈칸으로 시작)
+            currentName = room.customName.orEmpty(),
+            onDismiss = { showRename = false },
+            onSave = { name ->
+                showRename = false
+                onRename(name)
+            },
+        )
+    }
+
     Scaffold(
         modifier = modifier,
         containerColor = SkyBlueLight,
@@ -188,13 +212,29 @@ fun DmRoomScreen(
                     }
                 },
                 title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = room?.title.orEmpty(),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = NavyDeep,
-                        )
+                    // 단체방은 제목을 누르면 이름 바꾸기 창 (연필 아이콘으로 누를 수 있다는 걸 알려 준다)
+                    val canRename = room?.type == RoomType.GROUP
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = if (canRename) Modifier.clickable { showRename = true } else Modifier,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = room?.title.orEmpty(),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = NavyDeep,
+                            )
+                            if (canRename) {
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    Icons.Outlined.Edit,
+                                    contentDescription = stringResource(R.string.room_rename),
+                                    tint = TextSecondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
                         if (room != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
@@ -507,4 +547,28 @@ private fun DmRoomScreenPreview() {
             onSuggestionSelect = {},
         )
     }
+}
+
+/** 채팅방 이름 바꾸기 창. 비우고 저장하면 멤버 이름으로 보인다 */
+@Composable
+private fun RenameRoomDialog(currentName: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(currentName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.room_rename)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(30) },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.new_room_name_placeholder)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(stringResource(R.string.room_rename_hint), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.room_rename_save), color = Navy) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel), color = TextSecondary) } },
+    )
 }

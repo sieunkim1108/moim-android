@@ -4,6 +4,7 @@ import com.moim.app.core.model.Friend
 import com.moim.app.feature.dm.domain.model.ChatRoom
 import com.moim.app.feature.dm.domain.model.RoomMessage
 import com.moim.app.feature.dm.domain.usecase.CreateGroupRoomUseCase
+import com.moim.app.feature.dm.domain.usecase.RenameRoomUseCase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
@@ -18,12 +19,17 @@ class CreateGroupRoomUseCaseTest {
     private class RecordingRepo : DmRepository {
         var name: String? = null
         var friends: List<Friend>? = null
+        var isGroup: Boolean? = null
+        var existingDirect: Map<String, String> = emptyMap() // 친구 id → 이미 있는 1:1 방 id
 
-        override suspend fun createGroupRoom(name: String, friends: List<Friend>): Result<String> {
+        override suspend fun createGroupRoom(name: String?, friends: List<Friend>, isGroup: Boolean): Result<String> {
             this.name = name
             this.friends = friends
+            this.isGroup = isGroup
             return Result.success("room-1")
         }
+
+        override suspend fun findDirectRoom(friendId: String): String? = existingDirect[friendId]
 
         override fun observeRooms(): Flow<List<ChatRoom>> = emptyFlow()
         override fun observeRoom(roomId: String): Flow<ChatRoom?> = emptyFlow()
@@ -31,6 +37,12 @@ class CreateGroupRoomUseCaseTest {
         override suspend fun sendMessage(roomId: String, text: String) = Result.success(Unit)
         override suspend fun postBotMessages(roomId: String, messages: List<RoomMessage>) = Result.success(Unit)
         override suspend fun markRead(roomId: String) = Unit
+
+        var renamed: Pair<String, String?>? = null
+        override suspend fun renameRoom(roomId: String, name: String?): Result<Unit> {
+            renamed = roomId to name
+            return Result.success(Unit)
+        }
     }
 
     private val chaewon = Friend("1", "황채원")
@@ -46,10 +58,12 @@ class CreateGroupRoomUseCaseTest {
     }
 
     @Test
-    fun blankNameUsesFriendNames() = runBlocking {
+    fun blankNameMakesUnnamedRoom() = runBlocking {
         val repo = RecordingRepo()
         CreateGroupRoomUseCase(repo)("   ", listOf(chaewon, jiwon)).getOrThrow()
-        assertEquals("채원, 지원", repo.name)
+        assertNull(repo.name) // 이름 없는 방 → 보는 사람마다 멤버 이름으로 보인다
+        assertEquals("채원, 지원", CreateGroupRoomUseCase.defaultName(listOf(chaewon, jiwon)))
+        assertEquals("황채원", CreateGroupRoomUseCase.defaultName(listOf(chaewon)))
     }
 
     @Test
@@ -64,7 +78,7 @@ class CreateGroupRoomUseCaseTest {
         val repo = RecordingRepo()
         val result = CreateGroupRoomUseCase(repo)("팀", emptyList())
         assertTrue(result.isFailure)
-        assertNull(repo.name) // 저장소까지 가지 않는다
+        assertNull(repo.friends) // 저장소까지 가지 않는다
     }
 
     @Test
@@ -77,5 +91,42 @@ class CreateGroupRoomUseCaseTest {
         val auto = CreateGroupRoomUseCase.defaultName(many)
         assertEquals(CreateGroupRoomUseCase.MAX_NAME_LENGTH, auto.length)
         assertTrue(auto.endsWith("…"))
+    }
+
+    // ---------- 이름 바꾸기 ----------
+
+    @Test
+    fun renameTrimsAndBlankClearsName() = runBlocking {
+        val repo = RecordingRepo()
+        RenameRoomUseCase(repo)("room-1", "  발표 준비방 ").getOrThrow()
+        assertEquals("room-1" to "발표 준비방", repo.renamed)
+
+        RenameRoomUseCase(repo)("room-1", "   ").getOrThrow()
+        assertEquals("room-1" to null, repo.renamed) // 비우면 이름 지우기 → 멤버 이름으로 보임
+    }
+
+    // ---------- 1:1 ----------
+
+    @Test
+    fun oneFriendWithoutNameMakesDirectRoom() = runBlocking {
+        val repo = RecordingRepo()
+        CreateGroupRoomUseCase(repo)("", listOf(chaewon)).getOrThrow()
+        assertEquals(false, repo.isGroup) // 1:1 방
+        assertNull(repo.name)
+    }
+
+    @Test
+    fun reusesExistingDirectRoom() = runBlocking {
+        val repo = RecordingRepo().apply { existingDirect = mapOf(chaewon.id to "dm-chaewon") }
+        val id = CreateGroupRoomUseCase(repo)("", listOf(chaewon)).getOrThrow()
+        assertEquals("dm-chaewon", id) // 새로 만들지 않고 기존 방으로
+        assertNull(repo.friends)
+    }
+
+    @Test
+    fun oneFriendWithNameStaysGroup() = runBlocking {
+        val repo = RecordingRepo()
+        CreateGroupRoomUseCase(repo)("발표 준비방", listOf(chaewon)).getOrThrow()
+        assertEquals(true, repo.isGroup)
     }
 }
