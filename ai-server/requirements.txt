@@ -5,3 +5,4 @@ langgraph==1.2.20
 pydantic==2.14.2
 sse-starlette==3.6.0
 httpx==0.28.1
+tzdata  # Windows용 시간대 데이터 (Asia/Seoul)

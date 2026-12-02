@@ -1,6 +1,7 @@
 package com.moim.app.feature.chat.data
 
 import com.moim.app.core.ai.AiServerClient
+import com.moim.app.core.model.Schedule
 import com.moim.app.feature.chat.domain.BotContext
 import com.moim.app.feature.chat.domain.ChatBotRepository
 import com.moim.app.feature.chat.domain.model.BotOutput
@@ -72,10 +73,33 @@ class AiChatBotRepository @Inject constructor(
                 today = context.now.toLocalDate().toString(),
             ),
             history = historyLock.withLock { history.toList() },
+            schedules = upcoming(context),
         )
         val lines = server.postSse("/chat", AiServerProtocol.json.encodeToString(body)) ?: return null
         return AiServerProtocol.toBotTurn(AiServerProtocol.parseSse(lines.asSequence()))
     }
+
+    /** 오늘부터 2주 안에 걸치는 내 일정만 보낸다 (서버가 조회 질문에 답할 근거) */
+    private fun upcoming(context: BotContext): List<MyScheduleBody> {
+        val today = context.now.toLocalDate()
+        val until = today.plusDays(SCHEDULE_DAYS)
+        return context.schedules
+            .filter { !it.endAt.toLocalDate().isBefore(today) && it.startAt.toLocalDate().isBefore(until) }
+            .sortedBy { it.startAt }
+            .take(MAX_SCHEDULES)
+            .map { it.toBody() }
+    }
+
+    private fun Schedule.toBody() = MyScheduleBody(
+        title = title,
+        type = type.dbValue,
+        date = startAt.toLocalDate().toString(),
+        startTime = if (allDay) null else startAt.toLocalTime().toString().take(5),
+        endTime = if (allDay || endAt == startAt) null else endAt.toLocalTime().toString().take(5),
+        allDay = allDay,
+        isDeadline = isDeadline,
+        location = location,
+    )
 
     private suspend fun remember(turn: ChatTurnBody) = historyLock.withLock {
         history.addLast(turn)
@@ -84,5 +108,7 @@ class AiChatBotRepository @Inject constructor(
 
     private companion object {
         const val MAX_HISTORY = 10
+        const val SCHEDULE_DAYS = 14L
+        const val MAX_SCHEDULES = 100 // 서버 schemas.py의 max_length와 같게
     }
 }

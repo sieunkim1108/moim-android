@@ -71,7 +71,7 @@ async def chat(req: ChatRequest, user_id: str = Depends(current_user_id), llm: L
                 })
             else:
                 # 일반 대화·조회 등: 공감 문장을 글자 단위로 흘려보낸다
-                async for text in llm.stream_chat(req.message, req.user, req.history):
+                async for text in llm.stream_chat(req.message, req.user, req.history, req.schedules):
                     yield _event("delta", {"text": text})
         except LLMRefused:
             yield _event("reply", {"text": "그 얘기는 눈송이가 도와주기 어려워. 다른 일정 얘기는 언제든 해 줘!"})

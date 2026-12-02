@@ -31,10 +31,23 @@ class ChatTurn(BaseModel):
     content: str
 
 
+class MySchedule(BaseModel):
+    """앱이 같이 보내는 사용자 본인의 일정 (오늘부터 2주치). 조회 질문에 답할 근거"""
+    title: str
+    type: str = "etc"  # exam / assignment / appointment / meetup / class / etc
+    date: date
+    start_time: str | None = None  # HH:MM, 종일이면 null
+    end_time: str | None = None
+    all_day: bool = False
+    is_deadline: bool = False
+    location: str | None = None
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
     user: UserContext
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)  # 최근 대화 몇 개
+    schedules: list[MySchedule] = Field(default_factory=list, max_length=100)  # 내 일정 (오늘부터 2주)
 
 
 # ---------------- 의도 분류 (Haiku) ----------------

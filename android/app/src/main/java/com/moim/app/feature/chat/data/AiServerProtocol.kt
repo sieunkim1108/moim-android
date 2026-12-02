@@ -27,6 +27,20 @@ internal data class ChatRequestBody(
     val message: String,
     val user: UserContextBody,
     val history: List<ChatTurnBody>,
+    /** 내 일정 (오늘부터 2주치). "오늘 일정 뭐야?" 같은 조회에 답할 근거 */
+    val schedules: List<MyScheduleBody> = emptyList(),
+)
+
+@Serializable
+internal data class MyScheduleBody(
+    val title: String,
+    val type: String,
+    val date: String, // YYYY-MM-DD
+    @SerialName("start_time") val startTime: String? = null, // HH:MM
+    @SerialName("end_time") val endTime: String? = null,
+    @SerialName("all_day") val allDay: Boolean = false,
+    @SerialName("is_deadline") val isDeadline: Boolean = false,
+    val location: String? = null,
 )
 
 @Serializable
