@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
@@ -189,6 +189,7 @@ fun CalendarScreen(
                 onCalendarClick = null, // 지금 화면
                 onDmClick = onDmClick,
                 onProfileClick = onProfileClick,
+                onBack = onBack, // ← 는 왼쪽 위로
             )
         },
         floatingActionButton = {
@@ -210,7 +211,7 @@ fun CalendarScreen(
             item(key = "month-bar") {
                 MonthBar(
                     month = uiState.visibleMonth,
-                    onBack = onBack,
+                    onTodayClick = { onDateSelect(uiState.today) },
                     onPrevMonth = onPrevMonth,
                     onNextMonth = onNextMonth,
                     onSettingsClick = showComingSoon, // TODO: 캘린더 표시 설정
@@ -278,11 +279,11 @@ fun CalendarScreen(
     }
 }
 
-/** [←]   [< 2026년 11월 >]   [설정] */
+/** [오늘]   [< 2026년 11월 >]   [설정] */
 @Composable
 private fun MonthBar(
     month: YearMonth,
-    onBack: () -> Unit,
+    onTodayClick: () -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -293,8 +294,9 @@ private fun MonthBar(
             .padding(horizontal = MoimDimens.ScreenPadding, vertical = MoimDimens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircleIconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Navy)
+        // 오늘로 이동: 다른 달을 보다가 한 번에 오늘 날짜로
+        CircleIconButton(onClick = onTodayClick) {
+            Icon(Icons.Outlined.Today, contentDescription = stringResource(R.string.calendar_today), tint = Navy)
         }
         Spacer(Modifier.weight(1f))
         Row(

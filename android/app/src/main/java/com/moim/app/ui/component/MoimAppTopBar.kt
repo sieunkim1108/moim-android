@@ -39,7 +39,7 @@ import com.moim.app.ui.theme.White
 
 /**
  * 앱 공통 상단바 (하단 탭바 대신 사용).
- * 왼쪽: 캘린더 / 가운데: 제목 / 오른쪽: 단체 DM + 프로필
+ * 왼쪽: 캘린더 (onBack을 넘기면 ← 뒤로가기) / 가운데: 제목 / 오른쪽: 단체 DM + 프로필
  * 지금 화면으로 가는 버튼은 null을 넘기면 눌러도 아무 일 없음.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -50,16 +50,28 @@ fun MoimAppTopBar(
     onDmClick: (() -> Unit)?,
     onProfileClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
 ) {
     CenterAlignedTopAppBar(
         modifier = modifier,
         navigationIcon = {
-            IconButton(onClick = { onCalendarClick?.invoke() }) {
-                Icon(
-                    imageVector = Icons.Outlined.CalendarMonth,
-                    contentDescription = stringResource(R.string.main_open_calendar),
-                    tint = Navy,
-                )
+            // 뒤로가기는 화면 왼쪽 위가 제자리 (안드로이드 사용자가 가장 먼저 찾는 곳)
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.common_back),
+                        tint = Navy,
+                    )
+                }
+            } else {
+                IconButton(onClick = { onCalendarClick?.invoke() }) {
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarMonth,
+                        contentDescription = stringResource(R.string.main_open_calendar),
+                        tint = Navy,
+                    )
+                }
             }
         },
         title = title,

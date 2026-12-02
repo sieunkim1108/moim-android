@@ -14,6 +14,7 @@ import com.moim.app.feature.dm.domain.usecase.SendRoomMessageUseCase
 import com.moim.app.feature.dm.domain.usecase.SendRoomPhotoUseCase
 import com.moim.app.feature.meetup.domain.model.MeetupVote
 import com.moim.app.feature.meetup.domain.model.VoteOption
+import com.moim.app.feature.meetup.domain.usecase.CancelMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.CreateMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ExplainedCandidate
@@ -53,6 +54,7 @@ data class DmRoomUiState(
 /** 채팅방 화면 아래에 잠깐 띄우는 안내 */
 enum class RoomMessageEvent {
     VOTE_NOT_ENOUGH, VOTE_ALREADY_OPEN, VOTE_FAILED, VOTE_CONFIRMED, CONFIRM_FAILED,
+    VOTE_CANCELLED, CANCEL_FAILED,
     RENAMED, RENAME_NOT_ALLOWED, RENAME_FAILED,
     PHOTO_FAILED,
 }
@@ -78,6 +80,7 @@ class DmRoomViewModel @Inject constructor(
     private val createVote: CreateMeetupVoteUseCase,
     private val toggleVote: ToggleMeetupVoteUseCase,
     private val confirmVote: ConfirmMeetupVoteUseCase,
+    private val cancelVote: CancelMeetupVoteUseCase,
     private val renameRoom: RenameRoomUseCase,
     markRead: MarkRoomReadUseCase,
     clock: Clock,
@@ -150,7 +153,7 @@ class DmRoomViewModel @Inject constructor(
         val room = uiState.value.room ?: return
         val suggestions = local.value.suggestions ?: return
         if (local.value.isCreatingVote) return
-        if (uiState.value.votes.any { !it.isConfirmed }) {
+        if (uiState.value.votes.any { it.isOpen }) {
             local.update { it.copy(message = RoomMessageEvent.VOTE_ALREADY_OPEN) }
             return
         }
@@ -177,6 +180,15 @@ class DmRoomViewModel @Inject constructor(
             confirmVote(vote)
                 .onSuccess { local.update { it.copy(message = RoomMessageEvent.VOTE_CONFIRMED) } }
                 .onFailure { local.update { it.copy(message = RoomMessageEvent.CONFIRM_FAILED) } }
+        }
+    }
+
+    /** 투표 카드의 [투표 취소] (만든 사람만 보임) */
+    fun onCancelVote(vote: MeetupVote) {
+        viewModelScope.launch {
+            cancelVote(vote)
+                .onSuccess { local.update { it.copy(message = RoomMessageEvent.VOTE_CANCELLED) } }
+                .onFailure { local.update { it.copy(message = RoomMessageEvent.CANCEL_FAILED) } }
         }
     }
 
