@@ -20,13 +20,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.HowToVote
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,7 +75,9 @@ fun MeetupVoteCard(
     onToggle: (VoteOption) -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
+    onCancel: () -> Unit = {},
 ) {
+    var askCancel by remember { mutableStateOf(false) }
     val total = members.size.coerceAtLeast(1)
     val names = members.associate { it.id to if (it.isMe) "나" else it.name.givenName() }
     val leading = vote.leadingOption
@@ -100,7 +108,13 @@ fun MeetupVoteCard(
                 Column {
                     Text(vote.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Text(
-                        stringResource(if (vote.isConfirmed) R.string.vote_confirmed_hint else R.string.vote_hint),
+                        stringResource(
+                            when {
+                                vote.isConfirmed -> R.string.vote_confirmed_hint
+                                vote.isCancelled -> R.string.vote_cancelled_hint
+                                else -> R.string.vote_hint
+                            },
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary,
                     )
@@ -113,13 +127,13 @@ fun MeetupVoteCard(
                     total = total,
                     voterNames = option.voterIds.mapNotNull { names[it] },
                     confirmed = vote.confirmedOptionId == option.id,
-                    enabled = !vote.isConfirmed,
+                    enabled = vote.isOpen,
                     onClick = { onToggle(option) },
                 )
             }
 
             // 만든 사람만: 표가 가장 많은 시간으로 확정
-            if (vote.createdByMe && !vote.isConfirmed) {
+            if (vote.createdByMe && vote.isOpen) {
                 Button(
                     onClick = onConfirm,
                     enabled = leading != null,
@@ -136,8 +150,30 @@ fun MeetupVoteCard(
                         fontWeight = FontWeight.Bold,
                     )
                 }
+                // 잘못 올렸을 때: 취소하면 새 투표를 열 수 있다 (한 방에 하나뿐이라)
+                TextButton(onClick = { askCancel = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(stringResource(R.string.vote_cancel), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                }
             }
         }
+    }
+
+    // 실수로 누르지 않게 한 번 더 묻는다
+    if (askCancel) {
+        AlertDialog(
+            onDismissRequest = { askCancel = false },
+            title = { Text(stringResource(R.string.vote_cancel_title)) },
+            text = { Text(stringResource(R.string.vote_cancel_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    askCancel = false
+                    onCancel()
+                }) { Text(stringResource(R.string.vote_cancel_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askCancel = false }) { Text(stringResource(R.string.common_cancel)) }
+            },
+        )
     }
 }
 

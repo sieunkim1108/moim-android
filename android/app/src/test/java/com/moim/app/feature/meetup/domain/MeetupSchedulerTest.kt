@@ -76,4 +76,86 @@ class MeetupSchedulerTest {
         assertNull(MeetupScheduler.recommendedDuration(listOf(TimeRange(LocalTime.of(9, 0), LocalTime.of(9, 20)))))
         assertNull(MeetupScheduler.recommendedDuration(emptyList()))
     }
+
+    // ---------- 고른 날 안에서 추천 ----------
+
+    @Test
+    fun slotsOnStayInChosenDayAndDontOverlap() {
+        // 시은만: 9~13 바쁨 → 13시 이후 아무 때나 가능
+        val slots = MeetupScheduler.slotsOn(listOf(sieun), day, 120)
+        assertEquals(3, slots.size)
+        assertTrue(slots.all { it.date == day })
+        for (a in slots) for (b in slots) if (a !== b) assertTrue(!(a.start < b.end && b.start < a.end))
+        assertEquals(t(15), slots.first().start) // 선호 시간(오후 3시)이 1순위
+    }
+
+    @Test
+    fun slotsOnPutsEveryoneFirst() {
+        val slots = MeetupScheduler.slotsOn(listOf(me, sieun, jiwon), day, 120)
+        assertTrue(slots.first().isEveryone) // 전원 가능한 15~17이 맨 앞
+        assertEquals(t(15), slots.first().start)
+    }
+
+    @Test
+    fun slotsOnSkipsPastTimes() {
+        val slots = MeetupScheduler.slotsOn(listOf(sieun), day, 60, notBefore = day.atTime(20, 0))
+        assertTrue(slots.all { it.start > t(20) })
+    }
+
+    // ---------- 쉬는 시간 / 시간대 ----------
+
+    @Test
+    fun avoidsStartingRightAfterAnotherSchedule() {
+        // 12~15시 일정 → 15:00 시작은 쉬는 시간 0분, 15:30 시작이 더 좋다
+        val member = MeetupMember("a", "에이", true, listOf(busy(12, 15)))
+        val best = MeetupScheduler.bestSlotOn(listOf(member), day, 60)!!
+        assertEquals(t(15, 30), best.start)
+    }
+
+    @Test
+    fun backToBackIsStillPossibleWhenItIsTheOnlyTimeForEveryone() {
+        // 쉬는 시간보다 "한 명 더"가 우선: 전원 가능한 15~17이 딱 붙어 있어도 1순위
+        val best = MeetupScheduler.bestSlotOn(listOf(me, sieun, jiwon), day, 120)!!
+        assertTrue(best.isEveryone)
+    }
+
+    @Test
+    fun avoidsEarlyMorningAndLateNight() {
+        val free = MeetupMember("a", "에이", true, emptyList())
+        val slots = MeetupScheduler.slotsOn(listOf(free), day, 120) // 목요일, 일정 없음
+        assertEquals(t(15), slots.first().start)
+        assertTrue(slots.none { it.start < t(11) || it.end > t(21) })
+    }
+
+    // ---------- 시간대 칩 ----------
+
+    private val freeAllDay = MeetupMember("a", "에이", true, emptyList())
+
+    @Test
+    fun eveningChipRecommendsOnlyEvening() {
+        val slots = MeetupScheduler.slotsOn(listOf(freeAllDay), day, 120, timeOfDay = TimeOfDay.EVENING)
+        assertTrue(slots.isNotEmpty())
+        assertTrue(slots.all { TimeOfDay.EVENING.contains(it.start) })
+        assertEquals(t(18), slots.first().start) // 저녁 6시가 1순위
+    }
+
+    @Test
+    fun morningChipRecommendsMorning() {
+        val best = MeetupScheduler.bestSlotOn(listOf(freeAllDay), day, 120, timeOfDay = TimeOfDay.MORNING)!!
+        assertEquals(t(10), best.start)
+    }
+
+    @Test
+    fun chipIsStrict_noEveningSlotWhenEveryoneBusyInEvening() {
+        val busyEvening = MeetupMember("a", "에이", true, listOf(busy(17, 22)))
+        assertTrue(MeetupScheduler.slotsOn(listOf(busyEvening), day, 60, timeOfDay = TimeOfDay.EVENING).isEmpty())
+    }
+
+    @Test
+    fun penaltiesNeverOutweighOnePerson() {
+        // 최악의 시간대 + 딱 붙은 일정이어도 감점이 한 사람 몫보다 작다
+        val worst = MeetupScheduler.timePenalty(day, t(9), t(22)) +
+            MeetupScheduler.bufferPenalty(day, t(9), t(22), listOf(me, sieun, jiwon))
+        assertTrue(worst < 10_000L)
+    }
 }

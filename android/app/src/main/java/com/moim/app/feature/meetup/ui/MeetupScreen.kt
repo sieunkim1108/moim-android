@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Timer
@@ -34,8 +35,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -63,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moim.app.R
 import com.moim.app.core.model.Availability
 import com.moim.app.feature.meetup.domain.MeetupScheduler
+import com.moim.app.feature.meetup.domain.TimeOfDay
 import com.moim.app.feature.meetup.domain.model.MeetupCandidate
 import com.moim.app.feature.meetup.domain.model.TimeRange
 import com.moim.app.feature.meetup.domain.usecase.ExplainedCandidate
@@ -102,6 +106,7 @@ private val HourFormat = DateTimeFormatter.ofPattern("a h시", Locale.KOREAN)
 fun MeetupRoute(
     onBack: () -> Unit,
     onConfirmed: () -> Unit,
+    onCalendarClick: () -> Unit = {},
     viewModel: MeetupViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -122,6 +127,9 @@ fun MeetupRoute(
         onCreateVote = viewModel::onCreateVote,
         onMessageShown = viewModel::onMessageShown,
         onDurationChange = viewModel::onDurationChange,
+        onCalendarClick = onCalendarClick,
+        onShowAllRecommendations = viewModel::onShowAllRecommendations,
+        onTimeOfDaySelect = viewModel::onTimeOfDaySelect,
     )
 }
 
@@ -143,6 +151,9 @@ fun MeetupScreen(
     modifier: Modifier = Modifier,
     onDurationChange: (Long) -> Unit = {},
     onCreateVote: () -> Unit = {},
+    onCalendarClick: () -> Unit = {},
+    onShowAllRecommendations: () -> Unit = {},
+    onTimeOfDaySelect: (TimeOfDay) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val confirmFailText = stringResource(R.string.meetup_confirm_failed)
@@ -175,6 +186,14 @@ fun MeetupScreen(
                                 color = TextSecondary,
                             )
                         }
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onCalendarClick,
+                        colors = IconButtonDefaults.iconButtonColors(contentColor = Navy),
+                    ) {
+                        Icon(Icons.Outlined.CalendarMonth, contentDescription = stringResource(R.string.main_open_calendar))
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = White),
@@ -264,10 +283,37 @@ fun MeetupScreen(
                             Text(stringResource(R.string.meetup_ai_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TextPrimary)
                         }
                     }
+                    // 시간대 칩: 고른 시간대에 시작하는 후보만 추천 (기본 저녁)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimeOfDay.entries.forEach { tod ->
+                            FilterChip(
+                                selected = uiState.timeOfDay == tod,
+                                onClick = { onTimeOfDaySelect(tod) },
+                                label = { Text(stringResource(tod.labelRes())) },
+                            )
+                        }
+                    }
+                    // 날짜를 골랐으면 "그날 기준"이라고 알려 주고, 전체 추천으로 돌아갈 수 있게
+                    uiState.recommendDate?.let { date ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                stringResource(R.string.meetup_recommend_on_day, date.format(DayFormat)),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextSecondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onShowAllRecommendations) {
+                                Text(stringResource(R.string.meetup_recommend_all), style = MaterialTheme.typography.labelMedium, color = Navy)
+                            }
+                        }
+                    }
                     val list = uiState.recommendations
                     when {
                         list == null -> CircularProgressIndicator(color = Navy, modifier = Modifier.align(Alignment.CenterHorizontally))
-                        list.isEmpty() -> Text(stringResource(R.string.room_suggest_empty), color = TextSecondary)
+                        list.isEmpty() -> Text(
+                            stringResource(if (uiState.recommendDate != null) R.string.meetup_recommend_day_empty else R.string.room_suggest_empty),
+                            color = TextSecondary,
+                        )
                         else -> list.forEachIndexed { i, item ->
                             RecommendationItem(
                                 item = item,
@@ -281,6 +327,12 @@ fun MeetupScreen(
             }
         }
     }
+}
+
+private fun TimeOfDay.labelRes(): Int = when (this) {
+    TimeOfDay.EVENING -> R.string.meetup_tod_evening
+    TimeOfDay.AFTERNOON -> R.string.meetup_tod_afternoon
+    TimeOfDay.MORNING -> R.string.meetup_tod_morning
 }
 
 @Composable

@@ -41,6 +41,11 @@ fun MoimNavHost(
         navController = navController,
         startDestination = startDestination,
         modifier = modifier,
+        // 화면 전환 애니메이션 (NavTransitions.kt): 오른쪽에서 밀려 들어오고, 뒤로 가면 반대로
+        enterTransition = moimEnter,
+        exitTransition = moimExit,
+        popEnterTransition = moimPopEnter,
+        popExitTransition = moimPopExit,
     ) {
         composable<MoimRoute.Start> {
             StartScreen(
@@ -163,6 +168,7 @@ fun MoimNavHost(
             MeetupRoute(
                 onBack = { navController.popBackStack() },
                 onConfirmed = { navController.popBackStack() }, // 확정하면 채팅방으로 돌아가 봇 메시지를 보여 준다
+                onCalendarClick = { navController.navigate(MoimRoute.Calendar) { launchSingleTop = true } },
             )
         }
 

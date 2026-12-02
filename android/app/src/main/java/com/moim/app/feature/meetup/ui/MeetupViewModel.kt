@@ -9,6 +9,7 @@ import com.moim.app.feature.calendar.domain.CalendarMath
 import com.moim.app.feature.dm.domain.model.ChatRoom
 import com.moim.app.feature.dm.domain.usecase.ObserveRoomUseCase
 import com.moim.app.feature.meetup.domain.MeetupScheduler
+import com.moim.app.feature.meetup.domain.TimeOfDay
 import com.moim.app.feature.meetup.domain.model.MeetupMember
 import com.moim.app.feature.meetup.domain.model.TimeRange
 import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupUseCase
@@ -46,6 +47,8 @@ data class MeetupUiState(
     val selectedDate: LocalDate,
     val availability: Map<LocalDate, Availability> = emptyMap(),
     val recommendations: List<ExplainedCandidate>? = null, // null = 계산 중
+    val recommendDate: LocalDate? = null, // null = 2주 전체에서 추천, 아니면 그날 안에서 추천
+    val timeOfDay: TimeOfDay = RecommendMeetupUseCase.DEFAULT_TIME_OF_DAY, // 시간대 칩
     val selectedRecommendation: Int = 0,
     val durationMinutes: Long = RecommendMeetupUseCase.DEFAULT_DURATION_MINUTES, // 희망 소요시간 (슬라이더)
     val isConfirming: Boolean = false, // 확정 또는 투표 만드는 중
@@ -72,6 +75,8 @@ private data class MeetupLocal(
     val visibleMonth: YearMonth,
     val selectedDate: LocalDate,
     val dateChosenByUser: Boolean = false,
+    val recommendDate: LocalDate? = null, // 달력에서 직접 누른 날 (추천 기준)
+    val timeOfDay: TimeOfDay = RecommendMeetupUseCase.DEFAULT_TIME_OF_DAY,
     val recommendations: List<ExplainedCandidate>? = null,
     val selectedRecommendation: Int = 0,
     val durationMinutes: Long = RecommendMeetupUseCase.DEFAULT_DURATION_MINUTES,
@@ -105,9 +110,11 @@ class MeetupViewModel @Inject constructor(
             visibleMonth = l.visibleMonth,
             selectedDate = l.selectedDate,
             availability = CalendarMath.monthGrid(l.visibleMonth).associateWith { date ->
-                MeetupScheduler.dayAvailability(m, date, l.durationMinutes, today)
+                MeetupScheduler.dayAvailability(m, date, l.durationMinutes, today, l.timeOfDay)
             },
             recommendations = l.recommendations,
+            recommendDate = l.recommendDate,
+            timeOfDay = l.timeOfDay,
             selectedRecommendation = l.selectedRecommendation,
             durationMinutes = l.durationMinutes,
             isConfirming = l.isConfirming,
@@ -122,11 +129,12 @@ class MeetupViewModel @Inject constructor(
 
     init {
         // 추천 시간: 알고리즘이 고르고 AI가 설명. 처음엔 1순위 날짜를 달력에서 선택해 둔다.
-        // 멤버 일정이나 희망 소요시간이 바뀌면 다시 계산한다 (그보다 짧은 후보는 자연히 빠짐)
+        // 멤버 일정, 희망 소요시간, 달력에서 고른 날이 바뀌면 다시 계산한다
         val duration = local.map { it.durationMinutes }.distinctUntilChanged()
-        combine(members, duration) { m, d -> m to d }.mapLatest { (m, d) ->
-            recommend(m, durationMinutes = d)
-        }.onEach { result ->
+        val recommendDate = local.map { it.recommendDate }.distinctUntilChanged()
+        val timeOfDay = local.map { it.timeOfDay }.distinctUntilChanged()
+        combine(members, duration, recommendDate, timeOfDay) { m, d, date, tod -> RecommendInput(m, d, date, tod) }
+            .mapLatest { recommend(it.members, durationMinutes = it.duration, onDate = it.date, timeOfDay = it.timeOfDay) }.onEach { result ->
             local.update { l ->
                 val first = result.firstOrNull()?.candidate?.date
                 if (!l.dateChosenByUser && first != null) {
@@ -138,8 +146,27 @@ class MeetupViewModel @Inject constructor(
         }.launchIn(viewModelScope)
     }
 
+    /** 달력에서 날짜를 누르면 그날 안에서 다시 추천한다 */
     fun onDateSelect(date: LocalDate) = local.update {
-        it.copy(selectedDate = date, visibleMonth = YearMonth.from(date), dateChosenByUser = true)
+        if (it.recommendDate == date) return@update it.copy(selectedDate = date, visibleMonth = YearMonth.from(date))
+        it.copy(
+            selectedDate = date,
+            visibleMonth = YearMonth.from(date),
+            dateChosenByUser = true,
+            recommendDate = date,
+            recommendations = null, // 계산 중 표시
+        )
+    }
+
+    /** 시간대 칩 (저녁/오후/오전): 바꾸면 그 시간대에서 다시 추천하고 달력 색도 바뀐다 */
+    fun onTimeOfDaySelect(timeOfDay: TimeOfDay) = local.update {
+        if (it.timeOfDay == timeOfDay) it else it.copy(timeOfDay = timeOfDay, recommendations = null)
+    }
+
+    /** [2주 전체에서 추천 보기] — 날짜 기준을 풀고 처음처럼 추천 */
+    fun onShowAllRecommendations() = local.update {
+        if (it.recommendDate == null) return@update it // 이미 전체 추천 (다시 계산할 게 없음)
+        it.copy(recommendDate = null, dateChosenByUser = false, recommendations = null)
     }
 
     /** 희망 소요시간 슬라이더 (30분 단위) */
@@ -193,3 +220,11 @@ class MeetupViewModel @Inject constructor(
 
     fun onMessageShown() = local.update { it.copy(message = null) }
 }
+
+/** 추천을 다시 계산할 때 필요한 값 묶음 */
+private data class RecommendInput(
+    val members: List<MeetupMember>,
+    val duration: Long,
+    val date: LocalDate?,
+    val timeOfDay: TimeOfDay,
+)
