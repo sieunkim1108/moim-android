@@ -133,6 +133,7 @@ fun MoimNavHost(
                 onProfileClick = { navController.navigate(MoimRoute.Profile) },
                 onAddFriendClick = { navController.navigate(MoimRoute.AddFriend) },
                 onNewChatClick = { navController.navigate(MoimRoute.NewGroupRoom) },
+                onCalendarClick = { navController.navigate(MoimRoute.Calendar) },
             )
         }
 

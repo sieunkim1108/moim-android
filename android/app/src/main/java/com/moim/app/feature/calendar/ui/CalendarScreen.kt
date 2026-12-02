@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -64,7 +65,7 @@ import com.moim.app.feature.calendar.ui.component.MonthCalendarCard
 import com.moim.app.feature.calendar.ui.component.ProfileFilterRow
 import com.moim.app.feature.calendar.ui.component.ScheduleDayCard
 import com.moim.app.feature.calendar.ui.component.ScheduleLegend
-import com.moim.app.ui.component.MoimAppTopBar
+import com.moim.app.ui.component.MoimBackTopBar
 import com.moim.app.ui.component.MoimTopBarTitle
 import com.moim.app.ui.theme.MoimDimens
 import com.moim.app.ui.theme.MoimTheme
@@ -184,11 +185,19 @@ fun CalendarScreen(
         containerColor = Surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            MoimAppTopBar(
-                title = { MoimTopBarTitle(stringResource(R.string.calendar_title)) },
-                onCalendarClick = null, // 지금 화면
-                onDmClick = onDmClick,
+            MoimBackTopBar(
+                title = stringResource(R.string.calendar_title),   // String을 받으므로 MoimTopBarTitle로 감싸지 않음
+                onBack = onBack,
                 onProfileClick = onProfileClick,
+                actions = {
+                    IconButton(onClick = onDmClick) {
+                        Icon(
+                            Icons.Outlined.Forum,      // ← MoimAppTopBar에서 쓰던 DM 아이콘으로 맞춰 주세요
+                            contentDescription = "DM",
+                            tint = Navy,
+                        )
+                    }
+                },
             )
         },
         floatingActionButton = {
@@ -293,9 +302,7 @@ private fun MonthBar(
             .padding(horizontal = MoimDimens.ScreenPadding, vertical = MoimDimens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircleIconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Navy)
-        }
+
         Spacer(Modifier.weight(1f))
         Row(
             modifier = Modifier
@@ -328,9 +335,7 @@ private fun MonthBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        CircleIconButton(onClick = onSettingsClick) {
-            Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.calendar_settings), tint = Navy)
-        }
+
     }
 }
 
