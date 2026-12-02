@@ -7,6 +7,7 @@ Claude 호출을 한곳에 모은다.
 테스트에서는 이 클래스 대신 FakeLLM을 넣는다 (tests/fakes.py).
 """
 import json
+import os
 from collections.abc import AsyncIterator
 from datetime import date
 from typing import Protocol, TypeVar
@@ -24,6 +25,7 @@ from .schemas import (
     MeetupExplainRequest,
     MeetupExplanation,
     MeetupIntent,
+    MySchedule,
     TimetableResult,
     UserContext,
 )
@@ -32,6 +34,8 @@ T = TypeVar("T", bound=BaseModel)
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 WEEKDAY_KO = "월화수목금토일"
+# 학교 게이트웨이(BAZE 등, ANTHROPIC_BASE_URL 설정)를 쓸 때는 Anthropic 전용 베타 기능인 server-side fallback을 끈다
+_FALLBACK = {} if os.getenv("ANTHROPIC_BASE_URL") else {"betas": [FALLBACK_BETA], "fallbacks": "default"}
 
 
 class LLMRefused(Exception):
@@ -41,7 +45,9 @@ class LLMRefused(Exception):
 class LLM(Protocol):
     async def classify_intent(self, message: str, history: list[ChatTurn]) -> Intent: ...
     async def extract(self, message: str, user: UserContext, history: list[ChatTurn]) -> Extraction: ...
-    def stream_chat(self, message: str, user: UserContext, history: list[ChatTurn]) -> AsyncIterator[str]: ...
+    def stream_chat(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule] | None = None
+    ) -> AsyncIterator[str]: ...
     async def read_timetable(self, image_base64: str, media_type: str) -> TimetableResult: ...
     async def meetup_intent(self, message: str, today: date) -> MeetupIntent: ...
     async def explain_meetup(self, req: MeetupExplainRequest) -> MeetupExplanation: ...
@@ -60,6 +66,19 @@ def _context_line(user: UserContext) -> str:
         f"[사용자] 이름 {user.name}, 일정 성향 {user.planning_type}, "
         f"알림: 시험 {p.exam_days_before}일 전 / 과제 {p.assignment_days_before}일 전 / 약속 {p.appointment_days_before}일 전"
     )
+
+
+def _schedule_lines(schedules: list[MySchedule]) -> str:
+    """조회 질문용 [내 일정] 블록. 매번 바뀌므로 user 메시지에 넣는다"""
+    if not schedules:
+        return "[내 일정] 오늘부터 2주 동안 없음"
+    lines = []
+    for s in sorted(schedules, key=lambda x: (x.date, x.start_time or "")):
+        when = "종일" if s.all_day or not s.start_time else s.start_time + (f"~{s.end_time}" if s.end_time else "")
+        extra = " (마감)" if s.is_deadline else ""
+        place = f" @{s.location}" if s.location else ""
+        lines.append(f"- {s.date.isoformat()}({WEEKDAY_KO[s.date.weekday()]}) {when} {s.title} [{s.type}]{extra}{place}")
+    return "[내 일정] 오늘부터 2주\n" + "\n".join(lines)
 
 
 def _messages(history: list[ChatTurn], last_user: str) -> list[dict]:
@@ -92,8 +111,7 @@ class ClaudeLLM:
             messages=messages,
             output_format=schema,
             output_config={"effort": "low"},  # 추출은 빨라야 해서 낮은 effort
-            betas=[FALLBACK_BETA],
-            fallbacks="default",
+            **_FALLBACK,
         )
         return self._parsed(response, schema)
 
@@ -127,16 +145,17 @@ class ClaudeLLM:
         last = f"{_context_line(user)}\n\n[사용자 말]\n{message}"
         return await self._parse_main(prompts.EXTRACT_SYSTEM, _messages(history, last), Extraction)
 
-    async def stream_chat(self, message: str, user: UserContext, history: list[ChatTurn]) -> AsyncIterator[str]:
-        last = f"{_context_line(user)}\n\n{message}"
+    async def stream_chat(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule] | None = None
+    ) -> AsyncIterator[str]:
+        last = f"{_context_line(user)}\n{_schedule_lines(schedules or [])}\n\n{message}"
         async with self.client.beta.messages.stream(
             model=MODEL_MAIN,
             max_tokens=2000,
             system=_system(prompts.CHAT_SYSTEM),
             messages=_messages(history, last),
             output_config={"effort": "low"},
-            betas=[FALLBACK_BETA],
-            fallbacks="default",
+            **_FALLBACK,
         ) as stream:
             async for text in stream.text_stream:
                 yield text

@@ -23,7 +23,7 @@ class FakeLLM:
     async def extract(self, message, user, history):
         return self.extraction
 
-    async def stream_chat(self, message, user, history):
+    async def stream_chat(self, message, user, history, schedules=None):
         for piece in ["안녕", "! 오늘도 ", "화이팅 💙"]:
             yield piece
 
