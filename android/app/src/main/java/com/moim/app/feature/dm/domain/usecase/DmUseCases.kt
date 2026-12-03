@@ -34,11 +34,12 @@ class MarkRoomReadUseCase @Inject constructor(private val repository: DmReposito
 }
 
 /**
- * 단체방에 글 보내기.
+ * 채팅방(단체방·1:1)에 글 보내기.
  * 모임 잡자는 말이면 눈송이가 일정 비교를 제안한다.
  * 판단은 MeetupIntentDetector: AI 서버(/meetup/intent, Claude Haiku), 서버가 없거나 실패하면 키워드.
  * - "만나자", "다음 주에 회의 하자" → 추천 시간 카드 (MeetupSuggestion)
  * - "내일 7시 모이자", "내일 3시에 모임 있어" → 그 시간 확인 카드 (MeetupProposal) → [이 시간으로 모임 만들기]
+ * 제안 카드는 보낸 사람 화면에만 보인다 (서버에 저장 안 함) → 1:1 대화에 끼어들어도 상대에게 부담이 없다.
  * 돌려주는 값: 모임 얘기였으면 AI가 알아낸 제목·기간 + 코드로 계산한 시간, 아니면 null
  */
 class SendRoomMessageUseCase @Inject constructor(
@@ -51,7 +52,7 @@ class SendRoomMessageUseCase @Inject constructor(
         if (trimmed.isEmpty()) return Result.success(null)
         // 글은 먼저 보내고(AI 판단을 기다리지 않게), 그다음 모임 얘기인지 본다
         val sent = repository.sendMessage(room.id, trimmed)
-        if (sent.isFailure || room.type != RoomType.GROUP) return sent.map { null }
+        if (sent.isFailure || !room.type.canMeetup) return sent.map { null }
 
         val now = LocalDateTime.now(clock)
         val detected = detector.detect(trimmed, now.toLocalDate()) ?: return Result.success(null)

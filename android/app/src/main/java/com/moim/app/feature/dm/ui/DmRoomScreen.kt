@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Button
@@ -286,14 +287,15 @@ fun DmRoomScreen(
                     }
                 },
                 actions = {
-                    if (room?.type == RoomType.GROUP) {
+                    // 모임 잡기: 단체방과 1:1 방 모두 (눈송이 방 제외)
+                    if (room?.type?.canMeetup == true) {
                         Button(
                             onClick = onMeetupClick,
                             colors = ButtonDefaults.buttonColors(containerColor = Navy, contentColor = White),
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 14.dp),
                         ) {
-                            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.room_meetup_button), fontWeight = FontWeight.Bold)
                         }
