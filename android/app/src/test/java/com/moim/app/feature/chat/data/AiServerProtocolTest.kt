@@ -70,4 +70,33 @@ class AiServerProtocolTest {
         val turn = AiServerProtocol.toBotTurn(AiServerProtocol.parseSse(lines))!!
         assertEquals("응", (turn.outputs.single() as BotOutput.Text).text)
     }
+
+    private val start = java.time.LocalDateTime.of(2026, 11, 9, 10, 0)
+    private val exam = com.moim.app.core.model.Schedule("a", "시험", ScheduleType.EXAM, start, start.plusHours(2))
+
+    private fun cardTurn(json: String) =
+        AiServerProtocol.toBotTurn(AiServerProtocol.parseSse(sse("reply" to """{"text": "확인해 줘"}""", "card" to json)), listOf(exam))!!
+
+    @Test
+    fun `수정 카드는 원래 길이를 지킨다`() {
+        val turn = cardTurn("""{"card_type": "schedule_update", "changes": [{"id": "a", "title": "시험", "date": "2026-11-10", "start_time": "14:00:00", "end_time": null, "location": null}]}""")
+        val change = (turn.outputs[1] as BotOutput.ChangeCard).changes.single()
+        assertEquals(LocalDate.of(2026, 11, 10).atTime(14, 0), change.updated!!.startAt)
+        assertEquals(LocalDate.of(2026, 11, 10).atTime(16, 0), change.updated!!.endAt)
+    }
+
+    @Test
+    fun `삭제 카드와 모르는 id`() {
+        val ok = cardTurn("""{"card_type": "schedule_delete", "schedule_ids": ["a"]}""")
+        assertTrue((ok.outputs[1] as BotOutput.ChangeCard).changes.single().isDelete)
+        val unknown = cardTurn("""{"card_type": "schedule_delete", "schedule_ids": ["a", "zzz"]}""")
+        assertEquals(1, unknown.outputs.size) // 카드 없음
+    }
+
+    @Test
+    fun `수정 삭제 되묻기는 후보 일정을 보여 준다`() {
+        val lines = sse("clarify" to """{"question": "어떤 걸 지울까?", "options": ["11/9(월) 10:00 시험"]}""")
+        val text = AiServerProtocol.toBotTurn(AiServerProtocol.parseSse(lines))!!.outputs.single() as BotOutput.Text
+        assertEquals(listOf("11/9(월) 10:00 시험"), text.quickReplies.map { it.text })
+    }
 }

@@ -7,7 +7,9 @@ import com.moim.app.core.model.ScheduleSource
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.core.model.Visibility
 import com.moim.app.core.reminder.ChatReminderStore
+import com.moim.app.feature.chat.domain.model.ScheduleChange
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 /**
@@ -40,6 +42,53 @@ class RegisterDraftsUseCase @Inject constructor(
             isDeadline = isDeadline,
             visibility = visibility,
             source = ScheduleSource.CHAT,
+        )
+    }
+}
+
+/**
+ * 확인 카드의 수정·삭제를 실제로 반영한다. 사용자가 [수정하기]/[삭제하기]를 눌렀을 때만 부른다.
+ * 중간에 실패하면 멈추고 실패를 돌려준다 (다시 눌러도 안전: 이미 바뀐 것은 같은 값으로 다시 쓰인다).
+ */
+class ApplyScheduleChangesUseCase @Inject constructor(
+    private val scheduleRepository: ScheduleRepository,
+) {
+    suspend operator fun invoke(changes: List<ScheduleChange>): Result<Unit> {
+        // 카드가 뜬 뒤 캘린더에서 고친 값(알림·공개 범위 등)을 덮어쓰지 않게 지금 일정을 다시 읽는다
+        val current = scheduleRepository.observeSchedules().first().associateBy { it.id }
+        for (change in changes) {
+            val updated = change.updated
+            val result = if (updated == null) {
+                scheduleRepository.deleteSchedule(change.original.id)
+            } else {
+                val now = current[updated.id]
+                    ?: return Result.failure(NoSuchElementException("이미 없어진 일정이에요"))
+                scheduleRepository.updateSchedule(
+                    now.copy(
+                        title = updated.title,
+                        startAt = updated.startAt,
+                        endAt = updated.endAt,
+                        allDay = updated.allDay,
+                        location = updated.location,
+                    ),
+                )
+            }
+            if (result.isFailure) return result
+        }
+        return Result.success(Unit)
+    }
+}
+
+/** 바뀌거나 지워진 일정의 준비 알림을 정리한다 (예전 날짜에 알림이 울리지 않게) */
+class SyncChatRemindersUseCase @Inject constructor(
+    private val store: ChatReminderStore,
+) {
+    suspend operator fun invoke(changes: List<ScheduleChange>) = changes.forEach { change ->
+        store.replace(
+            title = change.original.title,
+            eventDate = change.original.startAt.toLocalDate(),
+            newTitle = change.updated?.title,
+            newEventDate = change.updated?.startAt?.toLocalDate(),
         )
     }
 }

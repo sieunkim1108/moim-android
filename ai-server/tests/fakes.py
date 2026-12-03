@@ -3,6 +3,7 @@ from datetime import date
 
 from app.schemas import (
     CandidateReason,
+    EditPlan,
     Extraction,
     Intent,
     MeetupExplanation,
@@ -13,7 +14,8 @@ from app.schemas import (
 
 
 class FakeLLM:
-    def __init__(self, intent: Intent = Intent.CHAT, extraction: Extraction | None = None):
+    def __init__(self, intent: Intent = Intent.CHAT, extraction: Extraction | None = None, plan: EditPlan | None = None):
+        self.plan = plan
         self.intent = intent
         self.extraction = extraction or Extraction(empathy="", schedules=[])
 
@@ -22,6 +24,9 @@ class FakeLLM:
 
     async def extract(self, message, user, history):
         return self.extraction
+
+    async def plan_edit(self, message, user, history, schedules, delete):
+        return self.plan
 
     async def stream_chat(self, message, user, history, schedules=None):
         for piece in ["안녕", "! 오늘도 ", "화이팅 💙"]:

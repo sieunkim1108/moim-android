@@ -4,6 +4,7 @@ import com.moim.app.core.model.Schedule
 import com.moim.app.feature.auth.domain.model.UserProfile
 import com.moim.app.feature.chat.domain.model.BotTurn
 import com.moim.app.feature.chat.domain.model.PendingQuestion
+import com.moim.app.feature.chat.domain.model.ScheduleChange
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
 import java.time.LocalDateTime
 
@@ -34,4 +35,10 @@ interface ChatBotRepository {
 
     /** 카드에서 [수정]을 눌렀을 때 */
     suspend fun onEditRequested(context: BotContext): BotTurn
+
+    /** [수정하기]/[삭제하기]를 눌러 실제로 바뀐 뒤 */
+    suspend fun onChangesApplied(changes: List<ScheduleChange>, context: BotContext): BotTurn
+
+    /** 수정·삭제 카드에서 [취소]를 눌렀을 때 */
+    suspend fun onChangesCancelled(context: BotContext): BotTurn
 }

@@ -11,6 +11,7 @@ import com.moim.app.feature.chat.domain.model.BotOutput
 import com.moim.app.feature.chat.domain.model.BotTurn
 import com.moim.app.feature.chat.domain.model.PendingQuestion
 import com.moim.app.feature.chat.domain.model.QuickReply
+import com.moim.app.feature.chat.domain.model.ScheduleChange
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -62,6 +63,11 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
             }
             is PendingQuestion.ReminderOffer -> answerReminderOffer(pending, userText)?.let { return it }
             null -> Unit
+        }
+
+        // 기존 일정 수정·삭제는 AI 서버가 있어야 한다 (규칙만으로 엉뚱한 새 일정을 만들지 않게)
+        if (CHANGE_WORDS.any { it in userText }) {
+            return BotTurn(listOf(BotOutput.Text("앗, 지금은 일정을 바꾸거나 지우기 어려워 😢 조금 뒤에 다시 말해주거나 캘린더에서 바꿔줘!")))
         }
 
         // 2) 일정 조회 ("오늘 일정 알려줘", "이번 주 일정 뭐야?")
@@ -141,7 +147,18 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
 
     override suspend fun onEditRequested(context: BotContext): BotTurn {
         delay(SHORT_DELAY_MS)
-        return BotTurn(listOf(BotOutput.Text("알겠어! 바뀐 내용으로 다시 말해줘 💙\n예) \"시험 11시로 바꿔서 다음 주 월요일\"")))
+        return BotTurn(listOf(BotOutput.Text("알겠어! 바뀐 내용으로 다시 말해줘 💙\n예) \"다음 주 월요일 11시 시험이야\"")))
+    }
+
+    override suspend fun onChangesApplied(changes: List<ScheduleChange>, context: BotContext): BotTurn {
+        delay(SHORT_DELAY_MS)
+        val text = if (changes.all { it.isDelete }) "캘린더에서 지웠어! 💙" else "캘린더에서 바꿔뒀어! 💙"
+        return BotTurn(listOf(BotOutput.Text(text)))
+    }
+
+    override suspend fun onChangesCancelled(context: BotContext): BotTurn {
+        delay(SHORT_DELAY_MS)
+        return BotTurn(listOf(BotOutput.Text("알겠어! 일정은 그대로 둘게 💙")))
     }
 
     // ---------- 내부 규칙 ----------
@@ -261,6 +278,7 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
     }
 
     private companion object {
+        val CHANGE_WORDS = listOf("삭제", "지워", "지울", "취소", "바꿔", "변경", "옮겨", "미뤄", "당겨", "수정해")
         const val THINKING_DELAY_MS = 700L
         const val SHORT_DELAY_MS = 400L
     }

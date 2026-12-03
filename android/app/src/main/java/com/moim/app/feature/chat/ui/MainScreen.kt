@@ -44,6 +44,7 @@ import com.moim.app.feature.chat.ui.component.BotMessageRow
 import com.moim.app.feature.chat.ui.component.ChatInputBar
 import com.moim.app.feature.chat.ui.component.DateChip
 import com.moim.app.feature.chat.ui.component.QuickReplyRow
+import com.moim.app.feature.chat.ui.component.ScheduleChangeCard
 import com.moim.app.feature.chat.ui.component.ScheduleConfirmCard
 import com.moim.app.feature.chat.ui.component.TypingBubble
 import com.moim.app.feature.chat.ui.component.UserBubble
@@ -82,6 +83,9 @@ fun MainRoute(
         onEditCard = viewModel::onEditCard,
         onRegisterErrorShown = viewModel::onRegisterErrorShown,
         onPhotoPicked = viewModel::onPhotoPicked,
+        onApplyChangeCard = viewModel::onApplyChangeCard,
+        onCancelChangeCard = viewModel::onCancelChangeCard,
+        onChangeErrorShown = viewModel::onChangeErrorShown,
     )
 }
 
@@ -104,9 +108,13 @@ fun MainScreen(
     onRegisterErrorShown: () -> Unit,
     modifier: Modifier = Modifier,
     onPhotoPicked: (String) -> Unit = {},
+    onApplyChangeCard: (String) -> Unit = {},
+    onCancelChangeCard: (String) -> Unit = {},
+    onChangeErrorShown: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val registerFailed = stringResource(R.string.main_register_failed)
+    val changeFailed = stringResource(R.string.main_change_failed)
     // [+] → 안드로이드 사진 선택기 (갤러리). 저장공간 권한이 필요 없다
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onPhotoPicked(uri.toString())
@@ -119,6 +127,13 @@ fun MainScreen(
         if (uiState.showRegisterError) {
             snackbarHostState.showSnackbar(registerFailed)
             onRegisterErrorShown()
+        }
+    }
+
+    LaunchedEffect(uiState.showChangeError) {
+        if (uiState.showChangeError) {
+            snackbarHostState.showSnackbar(changeFailed)
+            onChangeErrorShown()
         }
     }
 
@@ -207,6 +222,15 @@ fun MainScreen(
                             status = message.status,
                             onRegister = { onRegisterCard(message.id) },
                             onEdit = { onEditCard(message.id) },
+                        )
+                    }
+
+                    is ChatMessage.ChangeCard -> BotMessageRow(showHeader = showHeader) {
+                        ScheduleChangeCard(
+                            changes = message.changes,
+                            status = message.status,
+                            onApply = { onApplyChangeCard(message.id) },
+                            onCancel = { onCancelChangeCard(message.id) },
                         )
                     }
                 }

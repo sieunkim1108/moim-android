@@ -2,14 +2,16 @@
 moim AI 서버 (FastAPI).
 
 POST /chat           눈송이 대화. SSE로 intent → (delta… | reply + card | clarify) → done
+                     card_type: schedule_confirm(등록) / schedule_update(수정) / schedule_delete(삭제)
 POST /timetable      에브리타임 시간표 캡처 → 매주 반복 수업 후보 (사용자가 확인해야 저장)
 POST /meetup/intent  단톡방 메시지가 모임 잡기인지 (Haiku)
 POST /meetup/explain 알고리즘이 고른 후보 시간에 이유 문장 붙이기 (점수는 바꾸지 않음)
 
-일정은 여기서 저장하지 않는다. 앱이 확인 카드를 보여 주고, 사용자가 [등록하기]를 눌러야 저장한다.
+일정은 여기서 저장하지 않는다. 앱이 확인 카드를 보여 주고, 사용자가 버튼을 눌러야 저장·수정·삭제한다.
 """
 import json
 import logging
+from datetime import timedelta
 from collections.abc import AsyncIterator
 from functools import lru_cache
 
@@ -57,12 +59,24 @@ async def chat(req: ChatRequest, user_id: str = Depends(current_user_id), llm: L
 
     async def events() -> AsyncIterator[dict]:
         try:
-            state = await graph.ainvoke({"message": req.message, "user": req.user, "history": req.history})
+            state = await graph.ainvoke({"message": req.message, "user": req.user, "history": req.history, "schedules": req.schedules})
             intent = state["intent"]
             yield _event("intent", {"intent": intent.value})
 
             if state.get("clarify"):
-                yield _event("clarify", {"question": state["clarify"]})
+                body = {"question": state["clarify"]}
+                if "options" in state:  # 수정·삭제는 시간 버튼 대신 후보 일정을 보여 준다
+                    body["options"] = state["options"]
+                yield _event("clarify", body)
+            elif state.get("changes"):
+                yield _event("reply", {"text": state.get("empathy", "")})
+                yield _event("card", {
+                    "card_type": "schedule_update",
+                    "changes": [c.model_dump(mode="json") for c in state["changes"]],
+                })
+            elif state.get("delete_ids"):
+                yield _event("reply", {"text": state.get("empathy", "")})
+                yield _event("card", {"card_type": "schedule_delete", "schedule_ids": state["delete_ids"]})
             elif intent == Intent.REGISTER and state.get("candidates"):
                 yield _event("reply", {"text": state.get("empathy", "")})
                 yield _event("card", {
@@ -71,7 +85,9 @@ async def chat(req: ChatRequest, user_id: str = Depends(current_user_id), llm: L
                 })
             else:
                 # 일반 대화·조회 등: 공감 문장을 글자 단위로 흘려보낸다
-                async for text in llm.stream_chat(req.message, req.user, req.history, req.schedules):
+                until = req.user.today + timedelta(days=14)
+                soon = [s for s in req.schedules if s.date < until]  # 조회는 2주치만
+                async for text in llm.stream_chat(req.message, req.user, req.history, soon):
                     yield _event("delta", {"text": text})
         except LLMRefused:
             yield _event("reply", {"text": "그 얘기는 눈송이가 도와주기 어려워. 다른 일정 얘기는 언제든 해 줘!"})
