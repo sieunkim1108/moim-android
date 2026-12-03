@@ -161,6 +161,7 @@
 
     <!-- 메인 (눈송이 챗봇) -->
     <string name="main_open_calendar">캘린더 열기</string>
+    <string name="calendar_today">오늘로 이동</string>
     <string name="main_open_dm">단체 DM 열기</string>
     <string name="main_open_profile">프로필 열기</string>
     <string name="main_bot_name">눈송이</string>
@@ -309,6 +310,13 @@
     <string name="vote_failed">투표하지 못했어요. 다시 시도해 주세요</string>
     <string name="vote_confirmed">모임을 확정했어요. 모두의 캘린더에 넣었어요</string>
     <string name="vote_confirm_failed">확정하지 못했어요. 다시 시도해 주세요</string>
+    <string name="vote_cancel">투표 취소</string>
+    <string name="vote_cancel_title">투표를 취소할까요?</string>
+    <string name="vote_cancel_message">지금까지 받은 표는 사라지고, 새로 투표를 열 수 있어요.</string>
+    <string name="vote_cancel_confirm">취소하기</string>
+    <string name="vote_cancelled">투표를 취소했어요. 새로 투표를 열 수 있어요</string>
+    <string name="vote_cancel_failed">투표를 취소하지 못했어요. 다시 시도해 주세요</string>
+    <string name="vote_cancelled_hint">취소된 투표예요</string>
     <string name="room_view_calendar">캘린더로 보기</string>
 
     <!-- 모임 일정 잡기 -->
@@ -338,6 +346,12 @@
     <string name="meetup_confirm">선택한 시간으로 바로 확정하기</string>
     <string name="meetup_confirm_note">선택한 시간이 내 캘린더에 등록되고 채팅방에 안내돼요</string>
     <string name="meetup_vote">추천 시간으로 투표 올리기</string>
+    <string name="meetup_recommend_on_day">%1$s 안에서 추천했어요</string>
+    <string name="meetup_recommend_all">2주 전체 보기</string>
+    <string name="meetup_tod_evening">저녁 (5~8시)</string>
+    <string name="meetup_tod_afternoon">오후 (1~5시)</string>
+    <string name="meetup_tod_morning">오전 (9~12시)</string>
+    <string name="meetup_recommend_day_empty">이날은 맞는 시간이 없어요. 다른 날을 골라 보세요</string>
     <string name="meetup_vote_note">추천 후보로 채팅방에 투표가 올라가요</string>
     <string name="meetup_vote_need_two">후보가 2개 이상일 때 투표를 올릴 수 있어요</string>
     <string name="meetup_vote_failed">투표를 올리지 못했어요. 이미 진행 중인 투표가 있는지 확인해 주세요</string>

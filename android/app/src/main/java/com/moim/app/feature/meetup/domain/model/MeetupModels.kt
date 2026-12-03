@@ -50,8 +50,12 @@ data class MeetupVote(
     val createdByMe: Boolean, // 만든 사람만 [확정하기] 버튼이 보인다
     val options: List<VoteOption>,
     val confirmedOptionId: String? = null,
+    val isCancelled: Boolean = false, // 만든 사람이 취소한 투표 (카드는 남고 더 못 누른다)
 ) {
     val isConfirmed: Boolean get() = confirmedOptionId != null
+
+    /** 아직 투표·확정·취소할 수 있는 상태 */
+    val isOpen: Boolean get() = !isConfirmed && !isCancelled
 
     /** 표를 가장 많이 받은 후보 (같으면 먼저 나온 것). 아무도 투표 안 했으면 null */
     val leadingOption: VoteOption? get() = options.maxByOrNull { it.voterIds.size }?.takeIf { it.voterIds.isNotEmpty() }

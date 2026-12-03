@@ -77,7 +77,7 @@ class FakeMeetupRepository @Inject constructor(
         candidates: List<MeetupCandidate>,
         reasons: List<String>,
     ): Result<String> {
-        if (votes.value.any { it.roomId == roomId && !it.isConfirmed }) {
+        if (votes.value.any { it.roomId == roomId && it.isOpen }) {
             return Result.failure(IllegalStateException("이미 진행 중인 투표가 있어요"))
         }
         val vote = MeetupVote(
@@ -134,6 +134,12 @@ class FakeMeetupRepository @Inject constructor(
         return confirm(vote.roomId, vote.title, candidate, option.reason.orEmpty()).onSuccess {
             votes.update { list -> list.map { if (it.id == meetupId) it.copy(confirmedOptionId = optionId) else it } }
         }
+    }
+
+    override suspend fun cancelVote(meetupId: String): Result<Unit> {
+        if (votes.value.none { it.id == meetupId && it.isOpen }) return Result.failure(IllegalStateException("진행 중인 투표가 아니에요"))
+        votes.update { list -> list.map { if (it.id == meetupId) it.copy(isCancelled = true) else it } }
+        return Result.success(Unit)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

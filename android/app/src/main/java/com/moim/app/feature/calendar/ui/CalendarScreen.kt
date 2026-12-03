@@ -16,12 +16,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -65,7 +64,7 @@ import com.moim.app.feature.calendar.ui.component.MonthCalendarCard
 import com.moim.app.feature.calendar.ui.component.ProfileFilterRow
 import com.moim.app.feature.calendar.ui.component.ScheduleDayCard
 import com.moim.app.feature.calendar.ui.component.ScheduleLegend
-import com.moim.app.ui.component.MoimBackTopBar
+import com.moim.app.ui.component.MoimAppTopBar
 import com.moim.app.ui.component.MoimTopBarTitle
 import com.moim.app.ui.theme.MoimDimens
 import com.moim.app.ui.theme.MoimTheme
@@ -185,19 +184,12 @@ fun CalendarScreen(
         containerColor = Surface,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            MoimBackTopBar(
-                title = stringResource(R.string.calendar_title),   // String을 받으므로 MoimTopBarTitle로 감싸지 않음
-                onBack = onBack,
+            MoimAppTopBar(
+                title = { MoimTopBarTitle(stringResource(R.string.calendar_title)) },
+                onCalendarClick = null, // 지금 화면
+                onDmClick = onDmClick,
                 onProfileClick = onProfileClick,
-                actions = {
-                    IconButton(onClick = onDmClick) {
-                        Icon(
-                            Icons.Outlined.Forum,      // ← MoimAppTopBar에서 쓰던 DM 아이콘으로 맞춰 주세요
-                            contentDescription = "DM",
-                            tint = Navy,
-                        )
-                    }
-                },
+                onBack = onBack, // ← 는 왼쪽 위로
             )
         },
         floatingActionButton = {
@@ -219,7 +211,7 @@ fun CalendarScreen(
             item(key = "month-bar") {
                 MonthBar(
                     month = uiState.visibleMonth,
-                    onBack = onBack,
+                    onTodayClick = { onDateSelect(uiState.today) },
                     onPrevMonth = onPrevMonth,
                     onNextMonth = onNextMonth,
                     onSettingsClick = showComingSoon, // TODO: 캘린더 표시 설정
@@ -287,11 +279,11 @@ fun CalendarScreen(
     }
 }
 
-/** [←]   [< 2026년 11월 >]   [설정] */
+/** [오늘]   [< 2026년 11월 >]   [설정] */
 @Composable
 private fun MonthBar(
     month: YearMonth,
-    onBack: () -> Unit,
+    onTodayClick: () -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onSettingsClick: () -> Unit,
@@ -302,7 +294,10 @@ private fun MonthBar(
             .padding(horizontal = MoimDimens.ScreenPadding, vertical = MoimDimens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-
+        // 오늘로 이동: 다른 달을 보다가 한 번에 오늘 날짜로
+        CircleIconButton(onClick = onTodayClick) {
+            Icon(Icons.Outlined.Today, contentDescription = stringResource(R.string.calendar_today), tint = Navy)
+        }
         Spacer(Modifier.weight(1f))
         Row(
             modifier = Modifier
@@ -335,7 +330,9 @@ private fun MonthBar(
             }
         }
         Spacer(Modifier.weight(1f))
-
+        CircleIconButton(onClick = onSettingsClick) {
+            Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.calendar_settings), tint = Navy)
+        }
     }
 }
 

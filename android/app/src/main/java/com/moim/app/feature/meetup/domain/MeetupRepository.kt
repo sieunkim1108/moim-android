@@ -31,6 +31,9 @@ interface MeetupRepository {
 
     /** 투표를 끝내고 [optionId] 시간으로 확정 → 멤버 전원 캘린더에 모임 일정 */
     suspend fun confirmVote(meetupId: String, optionId: String): Result<Unit>
+
+    /** 진행 중인 투표 취소 (만든 사람만). 방에 눈송이 안내가 남고, 새 투표를 열 수 있게 된다 */
+    suspend fun cancelVote(meetupId: String): Result<Unit>
 }
 
 /**

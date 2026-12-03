@@ -127,6 +127,7 @@ fun DmRoomRoute(
         onMakeVote = viewModel::onMakeVote,
         onToggleVote = viewModel::onToggleVote,
         onConfirmVote = viewModel::onConfirmVote,
+        onCancelVote = viewModel::onCancelVote,
         onMessageShown = viewModel::onMessageShown,
         onRename = viewModel::onRename,
         onPhotoPicked = viewModel::onPhotoPicked,
@@ -151,6 +152,7 @@ fun DmRoomScreen(
     onMakeVote: () -> Unit = {},
     onToggleVote: (MeetupVote, VoteOption) -> Unit = { _, _ -> },
     onConfirmVote: (MeetupVote) -> Unit = {},
+    onCancelVote: (MeetupVote) -> Unit = {},
     onMessageShown: () -> Unit = {},
     onRename: (String) -> Unit = {},
     onPhotoPicked: (String) -> Unit = {},
@@ -176,6 +178,8 @@ fun DmRoomScreen(
                 RoomMessageEvent.VOTE_FAILED -> R.string.vote_failed
                 RoomMessageEvent.VOTE_CONFIRMED -> R.string.vote_confirmed
                 RoomMessageEvent.CONFIRM_FAILED -> R.string.vote_confirm_failed
+                RoomMessageEvent.VOTE_CANCELLED -> R.string.vote_cancelled
+                RoomMessageEvent.CANCEL_FAILED -> R.string.vote_cancel_failed
                 RoomMessageEvent.RENAMED -> R.string.room_renamed
                 RoomMessageEvent.RENAME_NOT_ALLOWED -> R.string.room_rename_not_allowed
                 RoomMessageEvent.RENAME_FAILED -> R.string.room_rename_failed
@@ -386,6 +390,7 @@ fun DmRoomScreen(
                                 members = room?.members.orEmpty(),
                                 onToggle = { option -> onToggleVote(vote, option) },
                                 onConfirm = { onConfirmVote(vote) },
+                                onCancel = { onCancelVote(vote) },
                                 modifier = Modifier.padding(start = 44.dp),
                             )
                         }
