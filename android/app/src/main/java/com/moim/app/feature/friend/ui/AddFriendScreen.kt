@@ -32,7 +32,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -141,7 +140,6 @@ fun AddFriendScreen(
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
     val copiedText = stringResource(R.string.friend_copied)
-    val qrSoon = stringResource(R.string.friend_qr_soon)
     val clipLabel = stringResource(R.string.friend_my_student_id)
 
     val messageText = uiState.message?.let {
@@ -193,7 +191,6 @@ fun AddFriendScreen(
                             snackbarHostState.showSnackbar(copiedText)
                         }
                     },
-                    onQrClick = { scope.launch { snackbarHostState.showSnackbar(qrSoon) } },
                 )
             }
 
@@ -271,12 +268,11 @@ private fun NetworkBanner() {
     }
 }
 
-/** 내 프로필 카드: 학번 · 이름(전공) + [학번 복사] + QR(향후) */
+/** 내 프로필 카드: 학번 · 이름(전공) + [학번 복사] */
 @Composable
 private fun MyProfileCard(
     me: UserProfile,
     onCopy: () -> Unit,
-    onQrClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -316,9 +312,6 @@ private fun MyProfileCard(
             Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = Navy, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.friend_copy_id), style = MaterialTheme.typography.labelMedium, color = Navy)
-        }
-        IconButton(onClick = onQrClick) {
-            Icon(Icons.Outlined.QrCode2, contentDescription = stringResource(R.string.friend_qr), tint = Navy)
         }
     }
 }

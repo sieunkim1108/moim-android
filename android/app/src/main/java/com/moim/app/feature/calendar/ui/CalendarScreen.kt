@@ -20,7 +20,6 @@ import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -157,9 +156,6 @@ fun CalendarScreen(
     onEditSchedule: (Schedule) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val comingSoon = stringResource(R.string.main_coming_soon)
-    val showComingSoon: () -> Unit = { scope.launch { snackbarHostState.showSnackbar(comingSoon) } }
 
     val messageText = uiState.message?.let {
         stringResource(
@@ -215,7 +211,6 @@ fun CalendarScreen(
                     onTodayClick = { onDateSelect(uiState.today) },
                     onPrevMonth = onPrevMonth,
                     onNextMonth = onNextMonth,
-                    onSettingsClick = showComingSoon, // TODO: 캘린더 표시 설정
                 )
             }
             item(key = "profiles") {
@@ -280,14 +275,13 @@ fun CalendarScreen(
     }
 }
 
-/** [오늘]   [< 2026년 11월 >]   [설정] */
+/** [오늘]   [< 2026년 11월 >] (오른쪽은 빈칸: 가운데 정렬용) */
 @Composable
 private fun MonthBar(
     month: YearMonth,
     onTodayClick: () -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onSettingsClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -331,9 +325,8 @@ private fun MonthBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        CircleIconButton(onClick = onSettingsClick) {
-            Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.calendar_settings), tint = Navy)
-        }
+        // 기능 없던 설정 버튼은 지웠다. 왼쪽 [오늘] 버튼과 같은 크기의 빈칸을 둬서 월 표시가 가운데에 오게 한다
+        Spacer(Modifier.size(44.dp))
     }
 }
 
