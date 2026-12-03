@@ -142,7 +142,7 @@ class CreateMeetupVoteUseCase @Inject constructor(private val repository: Meetup
 
     companion object {
         const val MIN_OPTIONS = 2
-        const val MAX_OPTIONS = 3
+        const val MAX_OPTIONS = 5 // 추천 3개 + 직접 고른 시간 2개 (DB 함수도 2~5개)
     }
 }
 

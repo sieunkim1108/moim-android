@@ -85,12 +85,13 @@ class MeetupVoteUseCaseTest {
     }
 
     @Test
-    fun keepsAtMostThreeAndRemovesDuplicates() = runBlocking {
+    fun keepsAtMostFiveAndRemovesDuplicates() = runBlocking {
         val repo = RecordingRepo()
-        val list = listOf(suggestion(26, 15), suggestion(26, 15), suggestion(27, 15), suggestion(28, 15), suggestion(29, 15))
+        // 추천 3 + 직접 고른 시간까지 합쳐도 5개까지, 같은 시간은 하나로
+        val list = listOf(suggestion(24, 15), suggestion(24, 15)) + (25..30).map { suggestion(it, 15) }
         CreateMeetupVoteUseCase(repo)("r1", "팀플방", list).getOrThrow()
         assertEquals(CreateMeetupVoteUseCase.MAX_OPTIONS, repo.createdCandidates?.size)
-        assertEquals(listOf(26, 27, 28), repo.createdCandidates?.map { it.date.dayOfMonth })
+        assertEquals(listOf(24, 25, 26, 27, 28), repo.createdCandidates?.map { it.date.dayOfMonth })
     }
 
     @Test

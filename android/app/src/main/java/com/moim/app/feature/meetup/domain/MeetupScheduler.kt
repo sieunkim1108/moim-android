@@ -10,7 +10,7 @@ import java.time.LocalTime
 import kotlin.math.abs
 
 /**
- * 사용자가 고르는 시간대 칩. 고르면 시작 시각이 이 범위 안인 칸만 추천한다 (from ~ to 시작).
+ * 사용자가 고르는 시간대 칩. 고르면 시작 시각이 이 범위 안인 칸만 추천한다 (from 이상 ~ to 미만에 시작).
  * center에 가까울수록 조금 더 좋다.
  */
 enum class TimeOfDay(val from: LocalTime, val to: LocalTime, val center: LocalTime) {
@@ -19,7 +19,17 @@ enum class TimeOfDay(val from: LocalTime, val to: LocalTime, val center: LocalTi
     MORNING(LocalTime.of(9, 0), LocalTime.of(12, 0), LocalTime.of(10, 0)),
     ;
 
-    fun contains(start: LocalTime): Boolean = !start.isBefore(from) && !start.isAfter(to)
+    /** 시작이 from 이상, to 미만 (오후 칩에 5시 시작이 끼면 "오후 5~9시"처럼 저녁 후보가 섞여서 to는 뺀다) */
+    fun contains(start: LocalTime): Boolean = !start.isBefore(from) && start.isBefore(to)
+
+    companion object {
+        /** 대화에서 말한 시각이 어느 시간대인지: "2시에 보자" → 오후, "10시" → 오전, "7시" → 저녁 */
+        fun of(time: LocalTime): TimeOfDay = when {
+            time.isBefore(LocalTime.NOON) -> MORNING
+            time.isBefore(LocalTime.of(17, 0)) -> AFTERNOON
+            else -> EVENING
+        }
+    }
 }
 
 /**
@@ -48,6 +58,9 @@ object MeetupScheduler {
 
     /** 앞뒤 일정과 이만큼은 떨어져 있어야 이동·휴식이 된다 (분) */
     const val BUFFER_MINUTES = 30L
+
+    /** 같은 날 추천끼리 시작 시각은 최소 1시간 (길면 소요 시간의 절반) 떨어지게 */
+    private const val MIN_START_GAP_MINUTES = 60L
     private const val BUFFER_PENALTY_PER_MINUTE = 10L // 한 사람당 최대 300점 감점
 
     /** start~end 동안 일정이 하나도 안 겹치는 사람들 */
@@ -104,8 +117,10 @@ object MeetupScheduler {
 
     /**
      * 사용자가 고른 하루 안에서 추천 시간 limit개.
-     * 좋은 칸(사람 많은 순 → 선호 시간)부터 고르되, 이미 고른 칸과 시간이 겹치면 건너뛴다
-     * (3:00~5:00, 3:30~5:30처럼 거의 같은 후보가 나란히 나오지 않게).
+     * 좋은 칸(사람 많은 순 → 선호 시간)부터 고르되, 이미 고른 칸과 시작 시각이 너무 가까우면 건너뛴다
+     * (3:00, 3:30처럼 거의 같은 후보가 나란히 나오지 않게).
+     * 예전에는 "시간이 겹치면 건너뛰기"였는데, 시간대 칩(오후 1~5시)에 2시간 반짜리면
+     * 겹치지 않는 칸이 하나뿐이라 후보가 1개만 나왔다 → "시작 간격"으로 바꿨다.
      */
     fun slotsOn(
         members: List<MeetupMember>,
@@ -130,7 +145,8 @@ object MeetupScheduler {
         }
         val picked = mutableListOf<MeetupCandidate>()
         for ((_, c) in all.sortedByDescending { it.first }) {
-            if (picked.none { it.start < c.end && c.start < it.end }) picked += c
+            val gap = maxOf(MIN_START_GAP_MINUTES, durationMinutes / 2)
+            if (picked.none { abs(minutesBetween(it.start, c.start)) < gap }) picked += c
             if (picked.size == limit) break
         }
         return picked
