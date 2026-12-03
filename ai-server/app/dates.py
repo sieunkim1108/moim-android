@@ -11,6 +11,9 @@ MONTH_DAY = re.compile(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일")
 SLASH_DATE = re.compile(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])")
 RELATIVE_DAY = re.compile(r"(오늘|내일|낼|모레|글피)")
 IN_DAYS = re.compile(r"(\d{1,2})\s*일\s*(?:뒤|후)")
+# "2주 뒤", "2주일 후", "일주일 뒤", "한 주 뒤", "이주 뒤"
+IN_WEEKS = re.compile(r"(\d{1,2}|한|두|세|네|일|이|삼|사)\s*주\s*일?\s*(?:뒤|후)")
+WEEK_WORDS = {"한": 1, "일": 1, "두": 2, "이": 2, "세": 3, "삼": 3, "네": 4, "사": 4}
 WEEKDAY = re.compile(r"(?:(다다음\s?주|다음\s?주|담주|이번\s?주|저번\s?주)\s*)?([월화수목금토일])(?:요일|욜)")
 
 CLOCK_TIME = re.compile(r"(오전|오후|아침|낮|저녁|밤|새벽)?\s*(\d{1,2}):(\d{2})")
@@ -48,7 +51,7 @@ def resolve_weekday(today: date, weekday: int, qualifier: str | None) -> date:
 
 
 def find_date(text: str, today: date) -> date | None:
-    """구체적인 표현이 우선: 11월 9일 > 11/9 > 내일 > N일 뒤 > 금요일"""
+    """구체적인 표현이 우선: 11월 9일 > 11/9 > 내일 > N일 뒤 > N주 뒤 > 금요일"""
     for m in MONTH_DAY.finditer(text):
         if d := _safe_date(today, int(m[1]), int(m[2])):
             return d
@@ -60,6 +63,9 @@ def find_date(text: str, today: date) -> date | None:
         return today + timedelta(days=offset)
     if m := IN_DAYS.search(text):
         return today + timedelta(days=int(m[1]))
+    if m := IN_WEEKS.search(text):
+        weeks = int(m[1]) if m[1].isdigit() else WEEK_WORDS[m[1]]
+        return today + timedelta(weeks=weeks)
     if m := WEEKDAY.search(text):
         return resolve_weekday(today, WEEKDAYS[m[2]], m[1])
     return None

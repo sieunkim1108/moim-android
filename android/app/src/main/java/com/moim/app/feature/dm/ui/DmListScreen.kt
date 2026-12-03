@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
@@ -73,6 +74,7 @@ import java.time.LocalDateTime
 @Composable
 fun DmListRoute(
     onBack: () -> Unit,
+    onCalendarClick: () -> Unit,
     onRoomClick: (ChatRoom) -> Unit,
     onProfileClick: () -> Unit,
     onAddFriendClick: () -> Unit,
@@ -83,6 +85,7 @@ fun DmListRoute(
     DmListScreen(
         uiState = uiState,
         onBack = onBack,
+        onCalendarClick = onCalendarClick,
         onRoomClick = onRoomClick,
         onProfileClick = onProfileClick,
         onAddFriendClick = onAddFriendClick,
@@ -101,6 +104,7 @@ fun DmListRoute(
 fun DmListScreen(
     uiState: DmListUiState,
     onBack: () -> Unit,
+    onCalendarClick: () -> Unit = {},
     onRoomClick: (ChatRoom) -> Unit,
     onProfileClick: () -> Unit,
     onQueryChange: (String) -> Unit,
@@ -119,8 +123,13 @@ fun DmListScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Navy)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = Navy)
+                        }
+                        IconButton(onClick = onCalendarClick) {
+                            Icon(Icons.Outlined.CalendarMonth, contentDescription = stringResource(R.string.main_open_calendar), tint = Navy)
+                        }
                     }
                 },
                 title = {

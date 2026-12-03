@@ -77,4 +77,13 @@ sealed interface RoomMessage {
         override val id: String,
         override val sentAt: LocalDateTime,
     ) : RoomMessage
+
+    /**
+     * "내일 7시 모이자"처럼 누가 시간을 정해서 말했을 때: 그 시간에 누가 되는지 보여 주고
+     * [이 시간으로 모임 만들기]를 누르면 확정한다. 시간·가능 인원은 ViewModel이 계산한다.
+     */
+    data class MeetupProposal(
+        override val id: String,
+        override val sentAt: LocalDateTime,
+    ) : RoomMessage
 }

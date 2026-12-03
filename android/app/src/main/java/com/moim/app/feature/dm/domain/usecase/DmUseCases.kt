@@ -8,9 +8,15 @@ import com.moim.app.feature.dm.domain.DmRepository
 import com.moim.app.feature.dm.domain.model.ChatRoom
 import com.moim.app.feature.dm.domain.model.RoomMessage
 import com.moim.app.feature.dm.domain.model.RoomType
+import com.moim.app.feature.meetup.domain.MeetupIntentDetector
+import com.moim.app.feature.meetup.domain.MeetupIntentResult
+import com.moim.app.feature.meetup.domain.MeetupTimeParser
 import kotlinx.coroutines.flow.Flow
 import java.time.Clock
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 
@@ -29,35 +35,59 @@ class MarkRoomReadUseCase @Inject constructor(private val repository: DmReposito
 
 /**
  * 채팅방(단체방·1:1)에 글 보내기.
- * 모임 얘기("언제", "놀자", "모임" ...)가 나오면 눈송이가 일정 비교를 제안한다.
- * 제안은 보낸 사람 화면에만 보인다 (서버에 저장 안 함) → 1:1 대화에 끼어들어도 상대에게 부담이 없다.
- * TODO: 실제로는 서버의 AI가 대화 흐름을 보고 판단
+ * 모임 잡자는 말이면 눈송이가 일정 비교를 제안한다.
+ * 판단은 MeetupIntentDetector: AI 서버(/meetup/intent, Claude Haiku), 서버가 없거나 실패하면 키워드.
+ * - "만나자", "다음 주에 회의 하자" → 추천 시간 카드 (MeetupSuggestion)
+ * - "내일 7시 모이자", "내일 3시에 모임 있어" → 그 시간 확인 카드 (MeetupProposal) → [이 시간으로 모임 만들기]
+ * 제안 카드는 보낸 사람 화면에만 보인다 (서버에 저장 안 함) → 1:1 대화에 끼어들어도 상대에게 부담이 없다.
+ * 돌려주는 값: 모임 얘기였으면 AI가 알아낸 제목·기간 + 코드로 계산한 시간, 아니면 null
  */
 class SendRoomMessageUseCase @Inject constructor(
     private val repository: DmRepository,
+    private val detector: MeetupIntentDetector,
     private val clock: Clock,
 ) {
-    suspend operator fun invoke(room: ChatRoom, text: String): Result<Unit> {
+    suspend operator fun invoke(room: ChatRoom, text: String): Result<MeetupIntentResult?> {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return Result.success(Unit)
-        val result = repository.sendMessage(room.id, trimmed)
-        if (result.isSuccess && room.type.canMeetup && isMeetupTalk(trimmed)) {
-            val now = LocalDateTime.now(clock)
-            repository.postBotMessages(
-                room.id,
-                listOf(
-                    RoomMessage.Bot(UUID.randomUUID().toString(), now, "내가 ${room.members.size}명 일정 비교해 볼게! 👀"),
-                    RoomMessage.MeetupSuggestion(UUID.randomUUID().toString(), now),
-                ),
+        if (trimmed.isEmpty()) return Result.success(null)
+        // 글은 먼저 보내고(AI 판단을 기다리지 않게), 그다음 모임 얘기인지 본다
+        val sent = repository.sendMessage(room.id, trimmed)
+        if (sent.isFailure || !room.type.canMeetup) return sent.map { null }
+
+        val now = LocalDateTime.now(clock)
+        val detected = detector.detect(trimmed, now.toLocalDate()) ?: return Result.success(null)
+        // 날짜·시간은 코드로 다시 계산 ("내일 7시" → 내일 19:00)
+        val intent = MeetupTimeParser.apply(detected, trimmed, now)
+        val count = room.members.size
+        val messages = when (val at = intent.proposedAt) {
+            // 시간까지 말했으면: 추천 대신 그 시간에 누가 되는지 확인 → [이 시간으로 모임 만들기]
+            null -> listOf(
+                RoomMessage.Bot(newId(), now, "${periodText(intent, now.toLocalDate())}${count}명 ${intent.title?.let { "'$it' " }.orEmpty()}일정 비교해 볼게! 👀"),
+                RoomMessage.MeetupSuggestion(newId(), now),
+            )
+            else -> listOf(
+                RoomMessage.Bot(newId(), now, "좋아, ${at.format(PROPOSAL_FORMAT)}${intent.title?.let { " '$it'" }.orEmpty()}! ${count}명 일정 확인해 볼게 👀"),
+                RoomMessage.MeetupProposal(newId(), now),
             )
         }
-        return result
+        repository.postBotMessages(room.id, messages)
+        return Result.success(intent)
     }
 
-    companion object {
-        private val MEETUP_WORDS = listOf("언제", "놀자", "모임", "만나", "회의", "시간 돼", "시간돼")
+    private fun newId() = UUID.randomUUID().toString()
 
-        fun isMeetupTalk(text: String): Boolean = MEETUP_WORDS.any { it in text }
+    /** 알아들은 기간을 먼저 말해 준다 (잘못 알아들었으면 바로 보이게): "12/14(월)~12/20(일) 중에서 " / "12/5(토)에 " */
+    private fun periodText(intent: MeetupIntentResult, today: LocalDate): String {
+        // 이미 지난 기간이면 추천은 기본(오늘부터 2주)으로 돌아가니 기간을 말하지 않는다
+        val period = intent.period?.takeIf { !it.endInclusive.isBefore(today) } ?: return "내가 "
+        val from = maxOf(period.start, today)
+        val start = from.format(DAY_FORMAT)
+        return if (from == period.endInclusive) "${start}에 " else "${start}~${period.endInclusive.format(DAY_FORMAT)} 중에서 "
+    }
+
+    private companion object {
+        val PROPOSAL_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d(E) a h:mm", Locale.KOREAN)
+        val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d(E)", Locale.KOREAN)
     }
 }
 

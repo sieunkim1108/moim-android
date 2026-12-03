@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,7 +61,11 @@ import java.util.Locale
 
 private val CandidateFormat = DateTimeFormatter.ofPattern("M/d(E) a h:mm", Locale.KOREAN)
 
-/** 단체방 안 "눈송이 추천 모임 시간" 카드 (Stitch: moim_단체채팅방) */
+/**
+ * 단체방 안 "눈송이 추천 모임 시간" 카드 (Stitch: moim_단체채팅방).
+ * "내일 7시 모이자"처럼 시간을 정해서 말했을 때도 같은 카드를 쓴다:
+ * 제목·첫 번째 버튼만 바꿔서 그 시간 한 줄 + [이 시간으로 모임 만들기]로 보여 준다.
+ */
 @Composable
 fun MeetupSuggestionCard(
     memberCount: Int,
@@ -70,6 +75,10 @@ fun MeetupSuggestionCard(
     onMakeVote: () -> Unit,
     onViewCalendar: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.room_suggest_title),
+    primaryLabel: String = stringResource(R.string.room_make_vote),
+    primaryIcon: ImageVector = Icons.Outlined.HowToVote,
+    primaryEnabled: Boolean = true,
 ) {
     Surface(
         color = White,
@@ -91,7 +100,7 @@ fun MeetupSuggestionCard(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        stringResource(R.string.room_suggest_title),
+                        title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
@@ -129,15 +138,16 @@ fun MeetupSuggestionCard(
             Row(horizontalArrangement = Arrangement.spacedBy(MoimDimens.SpaceSm), modifier = Modifier.padding(top = 4.dp)) {
                 Button(
                     onClick = onMakeVote,
+                    enabled = primaryEnabled,
                     colors = ButtonDefaults.buttonColors(containerColor = Navy, contentColor = White),
                     shape = CircleShape,
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp),
                 ) {
-                    Icon(Icons.Outlined.HowToVote, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(primaryIcon, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.room_make_vote), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text(primaryLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
                 Button(
                     onClick = onViewCalendar,

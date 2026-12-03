@@ -318,6 +318,10 @@
     <string name="vote_cancel_failed">투표를 취소하지 못했어요. 다시 시도해 주세요</string>
     <string name="vote_cancelled_hint">취소된 투표예요</string>
     <string name="room_view_calendar">캘린더로 보기</string>
+    <!-- "내일 7시 모이자"처럼 시간을 정한 말에 눈송이가 띄우는 카드 -->
+    <string name="room_proposal_title">눈송이가 확인한 모임 시간</string>
+    <string name="room_proposal_create">이 시간으로 모임 만들기</string>
+    <string name="room_proposal_created">모임을 만들었어요</string>
 
     <!-- 모임 일정 잡기 -->
     <string name="meetup_title">모임 일정 잡기</string>

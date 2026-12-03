@@ -56,3 +56,26 @@ def test_far_future_date_asks_back():
 def test_end_before_start_dropped():
     r = validate([sched(end_time="09:00")], TODAY, PREFS)
     assert r.candidates[0].end_time is None
+
+
+def test_meetup_type_kept_with_appointment_reminder():
+    # "내일 3시에 팀플 회의" → 앱과 같은 meetup 유형으로 카드에 간다
+    r = validate([sched(title="팀플 회의", type=ScheduleType.MEETUP, date_expression="내일", date="2026-11-06",
+                        start_time="15:00", time_expression="3시")], TODAY, PREFS)
+    assert r.clarify_question is None
+    c = r.candidates[0]
+    assert c.type == ScheduleType.MEETUP
+    assert c.model_dump(mode="json")["type"] == "meetup"
+    assert c.reminder_days_before == [PREFS.appointment_days_before]
+
+
+def test_meetup_without_time_asks_back():
+    r = validate([sched(title="스터디 모임", type=ScheduleType.MEETUP, date_expression="내일", date="2026-11-06",
+                        start_time=None, time_expression=None)], TODAY, PREFS)
+    assert r.candidates == []
+    assert "몇 시" in r.clarify_question
+
+
+def test_schedule_types_match_db_enum():
+    # supabase schedule_type enum: exam, assignment, appointment, meetup, class, etc
+    assert {t.value for t in ScheduleType} == {"exam", "assignment", "appointment", "meetup", "class", "etc"}
