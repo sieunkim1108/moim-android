@@ -3,6 +3,7 @@ package com.moim.app.feature.meetup.data
 import com.moim.app.core.ai.AiServerClient
 import com.moim.app.core.supabase.toDbTime
 import com.moim.app.feature.meetup.domain.MeetupExplainer
+import com.moim.app.feature.meetup.domain.MeetupFacts
 import com.moim.app.feature.meetup.domain.model.MeetupCandidate
 import com.moim.app.feature.meetup.domain.model.MeetupMember
 import kotlinx.serialization.SerialName
@@ -13,7 +14,7 @@ import javax.inject.Inject
 
 /**
  * AI 서버(/meetup/explain)의 Claude가 추천 이유를 쓴다.
- * 보내는 것: 후보 시간, 가능 인원, 안 되는 사람 이름. 일정 제목은 보내지 않는다.
+ * 보내는 것: 후보 시간, 가능 인원, 사실 목록(MeetupFacts: 요일, 안 되는 사람 이름, 앞뒤 일정과의 간격). 일정 제목은 보내지 않는다.
  * 점수·순서는 바꾸지 않는다. 서버가 실패하거나 빠뜨린 후보는 규칙 문장으로 채운다.
  */
 class AiMeetupExplainer @Inject constructor(
@@ -29,7 +30,6 @@ class AiMeetupExplainer @Inject constructor(
         val body = ExplainBody(
             title = "모임",
             candidates = candidates.mapIndexed { i, c ->
-                val missing = members.filter { it.id !in c.availableMemberIds }.map { it.name }
                 CandidateBody(
                     id = i.toString(),
                     startAt = c.date.atTime(c.start).toDbTime(),
@@ -37,7 +37,7 @@ class AiMeetupExplainer @Inject constructor(
                     score = c.availableCount.toDouble() / c.totalMembers.coerceAtLeast(1),
                     availableCount = c.availableCount,
                     memberCount = c.totalMembers,
-                    notes = if (missing.isEmpty()) listOf("모두 가능") else listOf("안 되는 사람: ${missing.joinToString()}"),
+                    notes = MeetupFacts.notes(c, members), // 후보마다 다른 사실을 줘야 설명이 서로 달라진다
                 )
             },
         )

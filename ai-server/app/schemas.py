@@ -67,9 +67,11 @@ class IntentResult(Strict):
 # ---------------- 일정 추출 (Sonnet) ----------------
 
 class ScheduleType(str, Enum):
+    """DB schedule_type enum, 앱 ScheduleType.dbValue와 같은 6가지 (하나라도 빠지면 앱이 다른 유형으로 받는다)"""
     EXAM = "exam"
     ASSIGNMENT = "assignment"
     APPOINTMENT = "appointment"
+    MEETUP = "meetup"  # 팀플·회의·스터디·모임
     CLASS = "class"
     ETC = "etc"
 
@@ -136,7 +138,9 @@ class MeetupIntentRequest(BaseModel):
 
 
 class MeetupIntent(Strict):
-    is_meetup: bool = Field(description="여러 명이 만날 시간을 정하려는 말이면 true")
+    is_meetup: bool = Field(
+        description="같이 모일 시간을 정하자는 말이거나, 날짜·시간을 정해 모이자고 하거나 모임 일정을 알리는 말이면 true"
+    )
     title: str | None = Field(description="모임 이름 추측. 예: 팀플 회의. 없으면 null")
     period_start: str | None = Field(description="원하는 기간 시작 YYYY-MM-DD. 말 안 했으면 null")
     period_end: str | None

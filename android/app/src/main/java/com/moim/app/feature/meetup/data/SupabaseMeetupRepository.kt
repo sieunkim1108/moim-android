@@ -164,6 +164,7 @@ class SupabaseMeetupRepository @Inject constructor(
                 title = m.title,
                 createdByMe = m.createdBy == me,
                 confirmedOptionId = m.confirmedCandidateId,
+                isCancelled = m.status == "cancelled",
                 options = candidates.filter { it.meetupId == m.id }.map { c ->
                     val voters = votersByCandidate[c.id].orEmpty().toSet()
                     VoteOption(
@@ -236,6 +237,12 @@ class SupabaseMeetupRepository @Inject constructor(
         Unit
     }.onFailure { Log.e(TAG, "투표 확정 실패", it) }
 
+    /** cancel_meetup_vote 함수: 만든 사람만, 진행 중인 투표만 (서버에서 다시 검사) */
+    override suspend fun cancelVote(meetupId: String): Result<Unit> = runCatching {
+        supabase.postgrest.rpc("cancel_meetup_vote", buildJsonObject { put("p_meetup", meetupId) })
+        Unit
+    }.onFailure { Log.e(TAG, "투표 취소 실패", it) }
+
     private companion object {
         const val TAG = "MoimMeetup"
         const val SEARCH_DAYS = 31L
@@ -291,6 +298,7 @@ private data class MeetupRow(
     val title: String,
     @SerialName("created_by") val createdBy: String,
     @SerialName("confirmed_candidate_id") val confirmedCandidateId: String? = null,
+    val status: String = "voting", // voting / confirmed / cancelled
 )
 
 @Serializable

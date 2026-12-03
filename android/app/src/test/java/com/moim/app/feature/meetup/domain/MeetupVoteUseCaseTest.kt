@@ -4,6 +4,7 @@ import com.moim.app.feature.meetup.domain.model.MeetupCandidate
 import com.moim.app.feature.meetup.domain.model.MeetupMember
 import com.moim.app.feature.meetup.domain.model.MeetupVote
 import com.moim.app.feature.meetup.domain.model.VoteOption
+import com.moim.app.feature.meetup.domain.usecase.CancelMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.CreateMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ExplainedCandidate
@@ -46,6 +47,12 @@ class MeetupVoteUseCaseTest {
             return Result.success(Unit)
         }
 
+        var cancelCall: String? = null
+        override suspend fun cancelVote(meetupId: String): Result<Unit> {
+            cancelCall = meetupId
+            return Result.success(Unit)
+        }
+
         override fun observeVotes(roomId: String): Flow<List<MeetupVote>> = emptyFlow()
         override fun observeMembers(roomId: String): Flow<List<MeetupMember>> = emptyFlow()
         override suspend fun confirm(roomId: String, title: String, candidate: MeetupCandidate, reason: String) = Result.success(Unit)
@@ -61,8 +68,8 @@ class MeetupVoteUseCaseTest {
     private fun option(id: String, voters: Set<String>, mine: Boolean = false) =
         VoteOption(id, at, at.plusHours(2), null, voters, votedByMe = mine)
 
-    private fun vote(vararg options: VoteOption, mine: Boolean = true, confirmed: String? = null) =
-        MeetupVote("v1", "r1", "팀플방 모임", createdByMe = mine, options = options.toList(), confirmedOptionId = confirmed)
+    private fun vote(vararg options: VoteOption, mine: Boolean = true, confirmed: String? = null, cancelled: Boolean = false) =
+        MeetupVote("v1", "r1", "팀플방 모임", createdByMe = mine, options = options.toList(), confirmedOptionId = confirmed, isCancelled = cancelled)
 
     // ---------- 투표 만들기 ----------
 
@@ -138,6 +145,35 @@ class MeetupVoteUseCaseTest {
         val useCase = ConfirmMeetupVoteUseCase(repo)
         assertTrue(useCase(vote(option("o1", setOf("a")), mine = false)).isFailure) // 만든 사람이 아님
         assertTrue(useCase(vote(option("o1", emptySet()))).isFailure) // 아무도 투표 안 함
+        assertNull(repo.confirmCall)
+    }
+
+    // ---------- 투표 취소 ----------
+
+    @Test
+    fun creatorCanCancelOpenVote() = runBlocking {
+        val repo = RecordingRepo()
+        CancelMeetupVoteUseCase(repo)(vote(option("o1", emptySet()))).getOrThrow()
+        assertEquals("v1", repo.cancelCall)
+    }
+
+    @Test
+    fun othersCannotCancel() = runBlocking {
+        val repo = RecordingRepo()
+        val result = CancelMeetupVoteUseCase(repo)(vote(option("o1", emptySet()), mine = false))
+        assertTrue(result.isFailure)
+        assertNull(repo.cancelCall)
+    }
+
+    @Test
+    fun cancelledVoteCannotBeVotedOrConfirmed() = runBlocking {
+        val repo = RecordingRepo()
+        val o1 = option("o1", setOf("me"))
+        val cancelled = vote(o1, cancelled = true)
+        assertTrue(ToggleMeetupVoteUseCase(repo)(cancelled, o1).isFailure)
+        assertTrue(ConfirmMeetupVoteUseCase(repo)(cancelled).isFailure)
+        assertTrue(CancelMeetupVoteUseCase(repo)(cancelled).isFailure)
+        assertNull(repo.setVoteCall)
         assertNull(repo.confirmCall)
     }
 }

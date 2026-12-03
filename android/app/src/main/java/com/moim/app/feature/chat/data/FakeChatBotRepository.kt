@@ -35,7 +35,7 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
         val text = if (todayCount > 0) {
             "안녕 ${name}${vocative(name)}! 오늘 일정은 ${todayCount}개야 ☀️"
         } else {
-            "안녕 ${name}${vocative(name)}! 오늘은 일정이 없어. 편하게 쉬어 ☀️"
+            "안녕 ${name}${vocative(name)}! 새 일정이 있으면 알려줘 ☀️"
         }
         return BotTurn(
             outputs = listOf(

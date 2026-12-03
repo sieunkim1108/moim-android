@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -125,8 +127,10 @@ fun DmRoomRoute(
         onSend = viewModel::onSend,
         onSuggestionSelect = viewModel::onSuggestionSelect,
         onMakeVote = viewModel::onMakeVote,
+        onCreateProposedMeetup = viewModel::onCreateProposedMeetup,
         onToggleVote = viewModel::onToggleVote,
         onConfirmVote = viewModel::onConfirmVote,
+        onCancelVote = viewModel::onCancelVote,
         onMessageShown = viewModel::onMessageShown,
         onRename = viewModel::onRename,
         onPhotoPicked = viewModel::onPhotoPicked,
@@ -149,8 +153,10 @@ fun DmRoomScreen(
     onSuggestionSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     onMakeVote: () -> Unit = {},
+    onCreateProposedMeetup: () -> Unit = {},
     onToggleVote: (MeetupVote, VoteOption) -> Unit = { _, _ -> },
     onConfirmVote: (MeetupVote) -> Unit = {},
+    onCancelVote: (MeetupVote) -> Unit = {},
     onMessageShown: () -> Unit = {},
     onRename: (String) -> Unit = {},
     onPhotoPicked: (String) -> Unit = {},
@@ -176,10 +182,14 @@ fun DmRoomScreen(
                 RoomMessageEvent.VOTE_FAILED -> R.string.vote_failed
                 RoomMessageEvent.VOTE_CONFIRMED -> R.string.vote_confirmed
                 RoomMessageEvent.CONFIRM_FAILED -> R.string.vote_confirm_failed
+                RoomMessageEvent.VOTE_CANCELLED -> R.string.vote_cancelled
+                RoomMessageEvent.CANCEL_FAILED -> R.string.vote_cancel_failed
                 RoomMessageEvent.RENAMED -> R.string.room_renamed
                 RoomMessageEvent.RENAME_NOT_ALLOWED -> R.string.room_rename_not_allowed
                 RoomMessageEvent.RENAME_FAILED -> R.string.room_rename_failed
                 RoomMessageEvent.PHOTO_FAILED -> R.string.room_photo_failed
+                RoomMessageEvent.MEETUP_CREATED -> R.string.vote_confirmed
+                RoomMessageEvent.MEETUP_CREATE_FAILED -> R.string.meetup_confirm_failed
             },
         )
     }
@@ -200,6 +210,8 @@ fun DmRoomScreen(
 
     // 추천 카드가 여러 개면 마지막 것만 보여 준다 (예전 카드는 같은 내용이라)
     val lastSuggestionId = uiState.messages.lastOrNull { it is RoomMessage.MeetupSuggestion }?.id
+    // 시간을 정한 제안 카드도 마지막 것만 (계산 결과는 ViewModel에 하나만 있다)
+    val lastProposalId = uiState.messages.lastOrNull { it is RoomMessage.MeetupProposal }?.id
 
     viewingPhoto?.let { url -> PhotoViewerDialog(url, onDismiss = { viewingPhoto = null }) }
 
@@ -275,14 +287,15 @@ fun DmRoomScreen(
                     }
                 },
                 actions = {
-                    if (room?.type == RoomType.GROUP) {
+                    // 모임 잡기: 단체방과 1:1 방 모두 (눈송이 방 제외)
+                    if (room?.type?.canMeetup == true) {
                         Button(
                             onClick = onMeetupClick,
                             colors = ButtonDefaults.buttonColors(containerColor = Navy, contentColor = White),
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 14.dp),
                         ) {
-                            Icon(Icons.Outlined.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.room_meetup_button), fontWeight = FontWeight.Bold)
                         }
@@ -386,6 +399,7 @@ fun DmRoomScreen(
                                 members = room?.members.orEmpty(),
                                 onToggle = { option -> onToggleVote(vote, option) },
                                 onConfirm = { onConfirmVote(vote) },
+                                onCancel = { onCancelVote(vote) },
                                 modifier = Modifier.padding(start = 44.dp),
                             )
                         }
@@ -399,6 +413,25 @@ fun DmRoomScreen(
                                 onSelect = onSuggestionSelect,
                                 onMakeVote = onMakeVote, // 지금 추천된 후보들로 투표 열기
                                 onViewCalendar = onMeetupClick,
+                                modifier = Modifier.padding(start = 44.dp),
+                            )
+                        }
+                    }
+                    is RoomMessage.MeetupProposal -> {
+                        if (message.id == lastProposalId) {
+                            MeetupSuggestionCard(
+                                memberCount = room?.members?.size ?: 0,
+                                suggestions = uiState.proposal?.let { listOf(it) }, // null = 계산 중
+                                selectedIndex = 0,
+                                onSelect = {},
+                                onMakeVote = onCreateProposedMeetup, // 이 시간으로 모임 만들기 (멤버 전원 캘린더)
+                                onViewCalendar = onMeetupClick, // 다른 시간은 모임 화면에서
+                                title = stringResource(R.string.room_proposal_title),
+                                primaryLabel = stringResource(
+                                    if (uiState.meetupCreated) R.string.room_proposal_created else R.string.room_proposal_create,
+                                ),
+                                primaryIcon = Icons.Outlined.EventAvailable,
+                                primaryEnabled = uiState.proposal != null && !uiState.isCreatingMeetup && !uiState.meetupCreated,
                                 modifier = Modifier.padding(start = 44.dp),
                             )
                         }

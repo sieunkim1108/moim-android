@@ -3,7 +3,12 @@ package com.moim.app.feature.dm.domain.model
 import java.time.LocalDateTime
 
 /** 채팅방 종류: 1:1 / 단체 / 눈송이(AI 비서) */
-enum class RoomType { DIRECT, GROUP, BOT }
+enum class RoomType {
+    DIRECT, GROUP, BOT;
+
+    /** 모임 잡기([모임] 버튼·눈송이 제안·투표)를 쓸 수 있는 방: 1:1과 단체방 (눈송이 방 제외) */
+    val canMeetup: Boolean get() = this != BOT
+}
 
 /** 채팅방 참여자 */
 data class RoomMember(
@@ -69,6 +74,15 @@ sealed interface RoomMessage {
 
     /** 눈송이 추천 모임 시간 카드. 시간 계산은 화면을 열 때 알고리즘이 새로 한다. */
     data class MeetupSuggestion(
+        override val id: String,
+        override val sentAt: LocalDateTime,
+    ) : RoomMessage
+
+    /**
+     * "내일 7시 모이자"처럼 누가 시간을 정해서 말했을 때: 그 시간에 누가 되는지 보여 주고
+     * [이 시간으로 모임 만들기]를 누르면 확정한다. 시간·가능 인원은 ViewModel이 계산한다.
+     */
+    data class MeetupProposal(
         override val id: String,
         override val sentAt: LocalDateTime,
     ) : RoomMessage
