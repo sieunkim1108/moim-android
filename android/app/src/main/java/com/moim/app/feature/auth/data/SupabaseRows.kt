@@ -30,6 +30,10 @@ internal data class NotificationPrefsRow(
     @SerialName("exam_days_before") val examDaysBefore: Int,
     @SerialName("assignment_days_before") val assignmentDaysBefore: Int,
     @SerialName("appointment_days_before") val appointmentDaysBefore: Int,
+    // 여러 개 고른 알림 시점 (null = 예전처럼 위의 값 하나만)
+    @SerialName("exam_days") val examDays: List<Int>? = null,
+    @SerialName("assignment_days") val assignmentDays: List<Int>? = null,
+    @SerialName("appointment_days") val appointmentDays: List<Int>? = null,
 )
 
 /** profiles 수정용 (학번·학교 이메일은 넣지 않는다) */
@@ -56,8 +60,23 @@ internal data class VerifyEmailResponse(val verified: Boolean)
 internal fun planningTypeOf(db: String) = PlanningType.entries.firstOrNull { it.dbValue == db } ?: PlanningType.EARLY
 internal fun visibilityOf(db: String) = Visibility.entries.firstOrNull { it.dbValue == db } ?: Visibility.FRIENDS
 
-internal fun NotificationPrefsRow.toModel() = NotificationPrefs(examDaysBefore, assignmentDaysBefore, appointmentDaysBefore)
-internal fun NotificationPrefs.toRow() = NotificationPrefsRow(examDaysBefore, assignmentDaysBefore, appointmentDaysBefore)
+internal fun NotificationPrefsRow.toModel() = NotificationPrefs(
+    examDaysBefore = examDaysBefore,
+    assignmentDaysBefore = assignmentDaysBefore,
+    appointmentDaysBefore = appointmentDaysBefore,
+    examDays = examDays?.toSet() ?: setOf(examDaysBefore),
+    assignmentDays = assignmentDays?.toSet() ?: setOf(assignmentDaysBefore),
+    appointmentDays = appointmentDays?.toSet() ?: setOf(appointmentDaysBefore),
+)
+
+internal fun NotificationPrefs.toRow() = NotificationPrefsRow(
+    examDaysBefore = examDaysBefore,
+    assignmentDaysBefore = assignmentDaysBefore,
+    appointmentDaysBefore = appointmentDaysBefore,
+    examDays = examDays.sorted(),
+    assignmentDays = assignmentDays.sorted(),
+    appointmentDays = appointmentDays.sorted(),
+)
 
 internal fun ProfileRow.toModel(prefs: NotificationPrefsRow?): UserProfile {
     val type = planningTypeOf(planningType)

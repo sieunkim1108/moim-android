@@ -5,15 +5,40 @@ package com.moim.app.core.model
  * dbValue는 Supabase 테이블에 저장할 문자열 값이다.
  */
 
-/** 항목별로 며칠 전에 알림을 받을지 (notification_prefs 테이블) */
+/**
+ * 항목별로 며칠 전에 알림을 받을지 (notification_prefs 테이블). 0 = 당일.
+ * - examDays 등(Set): 실제로 쓰는 값. 여러 개 고를 수 있다 (프로필 설정)
+ * - examDaysBefore 등(Int): 대표값 하나 (회원가입 화면·AI 서버에 보내는 값). 고른 것 중 가장 이른 알림
+ */
 data class NotificationPrefs(
     val examDaysBefore: Int,
     val assignmentDaysBefore: Int,
     val appointmentDaysBefore: Int,
-)
+    val examDays: Set<Int> = setOf(examDaysBefore),
+    val assignmentDays: Set<Int> = setOf(assignmentDaysBefore),
+    val appointmentDays: Set<Int> = setOf(appointmentDaysBefore),
+) {
+    /** 고른 알림 시점을 바꾸고 대표값도 맞춘다 (전부 끄면 대표값은 그대로 두고 알림만 안 감) */
+    fun withDays(
+        exam: Set<Int> = examDays,
+        assignment: Set<Int> = assignmentDays,
+        appointment: Set<Int> = appointmentDays,
+    ) = copy(
+        examDays = exam,
+        assignmentDays = assignment,
+        appointmentDays = appointment,
+        examDaysBefore = exam.maxOrNull() ?: examDaysBefore,
+        assignmentDaysBefore = assignment.maxOrNull() ?: assignmentDaysBefore,
+        appointmentDaysBefore = appointment.maxOrNull() ?: appointmentDaysBefore,
+    )
+}
 
-/** 알림 시점 선택지: 시험·과제는 1/3/7일 전, 약속은 당일(0)/1/3일 전 (S-11 디자인) */
+/** 알림 시점 선택지 */
 object ReminderChoices {
+    /** 프로필·일정 등록: 모든 유형에서 당일/1일/3일/7일 전 (여러 개 선택) */
+    val all = listOf(0, 1, 3, 7)
+
+    /** 회원가입 화면(하나만 고름)에서 쓰는 선택지 */
     val examOrAssignment = listOf(1, 3, 7)
     val appointment = listOf(0, 1, 3)
 }

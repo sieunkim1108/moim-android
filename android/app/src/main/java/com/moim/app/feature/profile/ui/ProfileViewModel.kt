@@ -82,13 +82,15 @@ class ProfileViewModel @Inject constructor(
         it.copy(planningType = type, notificationPrefs = type.defaultPrefs)
     }
 
+    /** 알림 시점 칩: 누를 때마다 켜고 끈다 (여러 개 선택) */
     fun onReminderChange(category: ReminderCategory, days: Int) = updateDraft {
         val prefs = it.notificationPrefs
+        fun Set<Int>.toggle() = if (days in this) this - days else this + days
         it.copy(
             notificationPrefs = when (category) {
-                ReminderCategory.EXAM -> prefs.copy(examDaysBefore = days)
-                ReminderCategory.ASSIGNMENT -> prefs.copy(assignmentDaysBefore = days)
-                ReminderCategory.APPOINTMENT -> prefs.copy(appointmentDaysBefore = days)
+                ReminderCategory.EXAM -> prefs.withDays(exam = prefs.examDays.toggle())
+                ReminderCategory.ASSIGNMENT -> prefs.withDays(assignment = prefs.assignmentDays.toggle())
+                ReminderCategory.APPOINTMENT -> prefs.withDays(appointment = prefs.appointmentDays.toggle())
             },
         )
     }

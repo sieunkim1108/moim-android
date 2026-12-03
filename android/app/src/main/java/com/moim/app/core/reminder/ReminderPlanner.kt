@@ -46,7 +46,7 @@ object ReminderPlanner {
     }
 
     private fun planSchedule(schedule: Schedule, prefs: NotificationPrefs): List<PlannedReminder> {
-        val days = schedule.reminderDaysBefore.ifEmpty { listOfNotNull(defaultDays(schedule.type, prefs)) }
+        val days = schedule.reminderDaysBefore.ifEmpty { defaultDays(schedule.type, prefs) }
         return days.distinct().filter { it >= 0 }.mapNotNull { d ->
             val eventDate = schedule.startAt.toLocalDate()
             val trigger = if (d == 0) {
@@ -79,11 +79,12 @@ object ReminderPlanner {
         }
     }
 
-    private fun defaultDays(type: ScheduleType, prefs: NotificationPrefs): Int? = when (type) {
-        ScheduleType.EXAM -> prefs.examDaysBefore
-        ScheduleType.ASSIGNMENT -> prefs.assignmentDaysBefore
-        ScheduleType.APPOINTMENT, ScheduleType.MEETUP -> prefs.appointmentDaysBefore
-        ScheduleType.CLASS, ScheduleType.ETC -> null
+    /** 프로필에서 고른 알림 시점들 (여러 개). 수업·기타는 따로 정하지 않으면 없음 */
+    private fun defaultDays(type: ScheduleType, prefs: NotificationPrefs): List<Int> = when (type) {
+        ScheduleType.EXAM -> prefs.examDays.toList()
+        ScheduleType.ASSIGNMENT -> prefs.assignmentDays.toList()
+        ScheduleType.APPOINTMENT, ScheduleType.MEETUP -> prefs.appointmentDays.toList()
+        ScheduleType.CLASS, ScheduleType.ETC -> emptyList()
     }
 
     private val timeFormat = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN)
