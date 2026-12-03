@@ -7,6 +7,7 @@ import com.moim.app.feature.chat.domain.ChatBotRepository
 import com.moim.app.feature.chat.domain.model.BotOutput
 import com.moim.app.feature.chat.domain.model.BotTurn
 import com.moim.app.feature.chat.domain.model.PendingQuestion
+import com.moim.app.feature.chat.domain.model.ScheduleChange
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -35,7 +36,13 @@ class AiChatBotRepository @Inject constructor(
     override suspend fun onSchedulesRegistered(drafts: List<ScheduleDraft>, context: BotContext): BotTurn =
         local.onSchedulesRegistered(drafts, context)
 
-    override suspend fun onEditRequested(context: BotContext): BotTurn = local.onEditRequested(context)
+    override suspend fun onEditRequested(context: BotContext): BotTurn = local.onEditRequested(context).alsoRemember()
+
+    override suspend fun onChangesApplied(changes: List<ScheduleChange>, context: BotContext): BotTurn =
+        local.onChangesApplied(changes, context).alsoRemember()
+
+    override suspend fun onChangesCancelled(context: BotContext): BotTurn =
+        local.onChangesCancelled(context).alsoRemember()
 
     // TODO: AI 서버가 사진(시간표 캡처)을 읽을 수 있게 되면 서버로 보내기. 지금은 기기 안 규칙으로 답한다
     override suspend fun onPhotoReceived(context: BotContext): BotTurn = local.onPhotoReceived(context)
@@ -54,8 +61,13 @@ class AiChatBotRepository @Inject constructor(
         } ?: return local.reply(userText, context)
 
         remember(ChatTurnBody("user", userText))
-        turn.outputs.filterIsInstance<BotOutput.Text>().forEach { remember(ChatTurnBody("bot", it.text)) }
-        return turn
+        return turn.alsoRemember()
+    }
+
+    /** 눈송이가 한 말을 대화 기록에 남긴다 */
+    private suspend fun BotTurn.alsoRemember(): BotTurn {
+        outputs.filterIsInstance<BotOutput.Text>().forEach { remember(ChatTurnBody("bot", it.text)) }
+        return this
     }
 
     private suspend fun askServer(userText: String, context: BotContext): BotTurn? {
@@ -76,10 +88,10 @@ class AiChatBotRepository @Inject constructor(
             schedules = upcoming(context),
         )
         val lines = server.postSse("/chat", AiServerProtocol.json.encodeToString(body)) ?: return null
-        return AiServerProtocol.toBotTurn(AiServerProtocol.parseSse(lines.asSequence()))
+        return AiServerProtocol.toBotTurn(AiServerProtocol.parseSse(lines.asSequence()), context.schedules)
     }
 
-    /** 오늘부터 2주 안에 걸치는 내 일정만 보낸다 (서버가 조회 질문에 답할 근거) */
+    /** 오늘부터 60일 안에 걸치는 내 일정을 보낸다 (조회의 근거, 수정·삭제할 대상) */
     private fun upcoming(context: BotContext): List<MyScheduleBody> {
         val today = context.now.toLocalDate()
         val until = today.plusDays(SCHEDULE_DAYS)
@@ -91,6 +103,7 @@ class AiChatBotRepository @Inject constructor(
     }
 
     private fun Schedule.toBody() = MyScheduleBody(
+        id = id,
         title = title,
         type = type.dbValue,
         date = startAt.toLocalDate().toString(),
@@ -108,7 +121,7 @@ class AiChatBotRepository @Inject constructor(
 
     private companion object {
         const val MAX_HISTORY = 10
-        const val SCHEDULE_DAYS = 14L
-        const val MAX_SCHEDULES = 100 // 서버 schemas.py의 max_length와 같게
+        const val SCHEDULE_DAYS = 60L
+        const val MAX_SCHEDULES = 200 // 서버 schemas.py의 max_length와 같게
     }
 }

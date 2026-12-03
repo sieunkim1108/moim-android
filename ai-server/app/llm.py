@@ -19,6 +19,7 @@ from . import prompts
 from .config import MODEL_LIGHT, MODEL_MAIN
 from .schemas import (
     ChatTurn,
+    EditPlan,
     Extraction,
     Intent,
     IntentResult,
@@ -48,6 +49,9 @@ class LLM(Protocol):
     def stream_chat(
         self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule] | None = None
     ) -> AsyncIterator[str]: ...
+    async def plan_edit(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule], delete: bool
+    ) -> EditPlan: ...
     async def read_timetable(self, image_base64: str, media_type: str) -> TimetableResult: ...
     async def meetup_intent(self, message: str, today: date) -> MeetupIntent: ...
     async def explain_meetup(self, req: MeetupExplainRequest) -> MeetupExplanation: ...
@@ -79,6 +83,22 @@ def _schedule_lines(schedules: list[MySchedule]) -> str:
         place = f" @{s.location}" if s.location else ""
         lines.append(f"- {s.date.isoformat()}({WEEKDAY_KO[s.date.weekday()]}) {when} {s.title} [{s.type}]{extra}{place}")
     return "[내 일정] 오늘부터 2주\n" + "\n".join(lines)
+
+
+def schedule_line(s: MySchedule) -> str:
+    """일정 한 줄. 예: 12/7(월) 10:00 데이터분석 시험"""
+    when = "종일" if s.all_day or not s.start_time else s.start_time
+    return f"{s.date.month}/{s.date.day}({WEEKDAY_KO[s.date.weekday()]}) {when} {s.title}"
+
+
+def _numbered_lines(schedules: list[MySchedule]) -> str:
+    """수정·삭제용 [내 일정]. 긴 id 대신 1부터 시작하는 번호를 준다 (모델이 id를 잘못 옮겨 적지 않게)"""
+    lines = []
+    for i, s in enumerate(schedules, 1):
+        end = f"~{s.end_time}" if s.end_time else ""
+        place = f" @{s.location}" if s.location else ""
+        lines.append(f"{i}. {s.date.isoformat()} {schedule_line(s)} (끝 {end or '없음'}) [{s.type}]{place}")
+    return "[내 일정]\n" + "\n".join(lines)
 
 
 def _messages(history: list[ChatTurn], last_user: str) -> list[dict]:
@@ -159,6 +179,13 @@ class ClaudeLLM:
         ) as stream:
             async for text in stream.text_stream:
                 yield text
+
+    async def plan_edit(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule], delete: bool
+    ) -> EditPlan:
+        kind = "삭제" if delete else "수정"
+        last = f"{_context_line(user)}\n{_numbered_lines(schedules)}\n[요청 종류] {kind}\n\n[사용자 말]\n{message}"
+        return await self._parse_main(prompts.EDIT_SYSTEM, _messages(history, last), EditPlan)
 
     async def read_timetable(self, image_base64: str, media_type: str) -> TimetableResult:
         messages = [{

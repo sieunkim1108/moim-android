@@ -176,6 +176,7 @@
     <string name="main_send">보내기</string>
     <string name="main_typing">눈송이가 생각 중이야…</string>
     <string name="main_coming_soon">곧 만들 기능이야 💙</string>
+    <string name="main_change_failed">일정을 바꾸지 못했어요. 다시 시도해 주세요</string>
     <string name="main_register_failed">등록하지 못했어요. 다시 시도해 주세요</string>
 
     <!-- 일정 확인 카드 -->
@@ -183,6 +184,15 @@
     <string name="card_edit">수정</string>
     <string name="card_registered">캘린더에 등록했어</string>
     <string name="card_dismissed">수정을 요청했어</string>
+    <string name="card_update">수정하기</string>
+    <string name="card_delete">삭제하기</string>
+    <string name="card_cancel">취소</string>
+    <string name="card_updated">일정을 수정했어</string>
+    <string name="card_deleted">일정을 삭제했어</string>
+    <string name="card_cancelled">취소했어</string>
+    <string name="card_before">이전 %1$s</string>
+    <string name="card_after">변경 %1$s</string>
+    <string name="card_all_day">%1$s 종일</string>
     <string name="card_deadline_suffix">%1$s 마감</string>
     <string name="schedule_type_exam">[시험]</string>
     <string name="schedule_type_assignment">[과제]</string>

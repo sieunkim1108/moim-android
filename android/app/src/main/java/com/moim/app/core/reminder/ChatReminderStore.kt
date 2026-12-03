@@ -16,6 +16,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.Clock
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,6 +45,24 @@ class ChatReminderStore @Inject constructor(
                 it.eventDate.isAfter(today) && !(it.title == reminder.title && it.eventDate == reminder.eventDate)
             }
             prefs[KEY] = json.encodeToString((kept + reminder).map { it.toRow() })
+        }
+    }
+
+    /** 일정이 바뀌면 준비 알림도 같은 간격으로 옮기고, 지워졌으면(새 날짜 null) 알림도 지운다 */
+    suspend fun replace(title: String, eventDate: LocalDate, newTitle: String?, newEventDate: LocalDate?) {
+        context.reminderDataStore.edit { prefs ->
+            val moved = decode(prefs[KEY]).mapNotNull {
+                when {
+                    it.title != title || it.eventDate != eventDate -> it
+                    newTitle == null || newEventDate == null -> null
+                    else -> ChatReminder(
+                        title = newTitle,
+                        eventDate = newEventDate,
+                        from = newEventDate.minusDays(ChronoUnit.DAYS.between(it.from, it.eventDate)),
+                    )
+                }
+            }
+            prefs[KEY] = json.encodeToString(moved.map { it.toRow() })
         }
     }
 

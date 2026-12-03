@@ -32,7 +32,8 @@ class ChatTurn(BaseModel):
 
 
 class MySchedule(BaseModel):
-    """앱이 같이 보내는 사용자 본인의 일정 (오늘부터 2주치). 조회 질문에 답할 근거"""
+    """앱이 같이 보내는 사용자 본인의 일정. 조회는 앞 2주치만, 수정·삭제는 전부에서 대상을 찾는다"""
+    id: str | None = None  # 수정·삭제 대상을 앱에 알려 줄 때 쓴다 (모델에게는 번호만 보여 준다)
     title: str
     type: str = "etc"  # exam / assignment / appointment / meetup / class / etc
     date: date
@@ -47,7 +48,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
     user: UserContext
     history: list[ChatTurn] = Field(default_factory=list, max_length=20)  # 최근 대화 몇 개
-    schedules: list[MySchedule] = Field(default_factory=list, max_length=100)  # 내 일정 (오늘부터 2주)
+    schedules: list[MySchedule] = Field(default_factory=list, max_length=200)  # 내 일정 (오늘부터 60일)
 
 
 # ---------------- 의도 분류 (Haiku) ----------------
@@ -108,6 +109,37 @@ class ScheduleCandidate(BaseModel):
     location: str | None
     reminder_days_before: list[int]
     date_corrected: bool = False  # 서버가 날짜를 다시 계산해서 고쳤는지 (디버그용)
+
+
+# ---------------- 일정 수정·삭제 (Sonnet) ----------------
+
+class EditTarget(Strict):
+    ref: int = Field(description="[내 일정] 목록의 번호")
+    new_title: str | None = Field(description="바꿀 이름. 안 바꾸면 null")
+    date_expression: str | None = Field(description="새 날짜를 말한 원래 표현. 안 바꾸면 null")
+    new_date: str | None = Field(description="새 날짜 YYYY-MM-DD. 안 바꾸면 null")
+    shift_days: int | None = Field(description="'하루 미뤄줘'=1, '이틀 당겨줘'=-2처럼 원래 날짜에서 옮기는 일수. 아니면 null")
+    time_expression: str | None = Field(description="새 시작 시간을 말한 원래 표현. 안 바꾸면 null")
+    new_start_time: str | None = Field(description="새 시작 시간 HH:MM. 안 바꾸면 null")
+    shift_minutes: int | None = Field(description="'1시간 늦춰줘'=60처럼 원래 시간에서 옮기는 분. 아니면 null")
+    new_end_time: str | None = Field(description="새 끝 시간 HH:MM. 말하지 않았으면 null")
+    new_location: str | None = Field(description="새 장소. 안 바꾸면 null")
+
+
+class EditPlan(Strict):
+    reply: str = Field(description="눈송이 말투의 짧은 한 문장. 확인 카드를 봐 달라는 말")
+    ambiguous: bool = Field(description="어느 일정인지 하나로 정할 수 없으면 true (targets에는 후보를 넣는다)")
+    targets: list[EditTarget] = Field(description="대상 일정. 목록에 없으면 빈 배열")
+
+
+class ScheduleChange(BaseModel):
+    """수정 카드 한 줄: 바뀐 뒤의 값. 사용자가 [수정하기]를 눌러야 앱이 저장한다."""
+    id: str
+    title: str
+    date: date
+    start_time: time | None
+    end_time: time | None  # null이면 앱이 원래 길이를 유지한다
+    location: str | None
 
 
 # ---------------- 시간표 이미지 (Sonnet 비전) ----------------

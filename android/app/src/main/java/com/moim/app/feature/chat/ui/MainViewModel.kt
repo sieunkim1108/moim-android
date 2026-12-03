@@ -13,8 +13,10 @@ import com.moim.app.feature.chat.domain.model.BotTurn
 import com.moim.app.feature.chat.domain.model.CardStatus
 import com.moim.app.feature.chat.domain.model.ChatMessage
 import com.moim.app.feature.chat.domain.model.PendingQuestion
+import com.moim.app.feature.chat.domain.usecase.ApplyScheduleChangesUseCase
 import com.moim.app.feature.chat.domain.usecase.RegisterDraftsUseCase
 import com.moim.app.feature.chat.domain.usecase.SaveChatReminderUseCase
+import com.moim.app.feature.chat.domain.usecase.SyncChatRemindersUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +38,7 @@ data class MainUiState(
     val input: String = "",
     val isBotTyping: Boolean = false,
     val showRegisterError: Boolean = false,
+    val showChangeError: Boolean = false,
 )
 
 /**
@@ -47,6 +50,8 @@ class MainViewModel @Inject constructor(
     private val chatBot: ChatBotRepository,
     private val registerDrafts: RegisterDraftsUseCase,
     private val saveChatReminder: SaveChatReminderUseCase,
+    private val applyChanges: ApplyScheduleChangesUseCase,
+    private val syncChatReminders: SyncChatRemindersUseCase,
     scheduleRepository: ScheduleRepository,
     observeCurrentUser: ObserveCurrentUserUseCase,
     private val clock: Clock,
@@ -129,6 +134,36 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    /** 수정·삭제 카드 [수정하기]/[삭제하기] */
+    fun onApplyChangeCard(cardId: String) {
+        val card = findChangeCard(cardId) ?: return
+        if (card.status != CardStatus.PENDING) return
+        updateCard(cardId, CardStatus.REGISTERING)
+        viewModelScope.launch {
+            applyChanges(card.changes)
+                .onSuccess {
+                    runCatching { syncChatReminders(card.changes) }
+                    updateCard(cardId, CardStatus.REGISTERED)
+                    runBotTurn { chatBot.onChangesApplied(card.changes, context()) }
+                }
+                .onFailure {
+                    updateCard(cardId, CardStatus.PENDING)
+                    _uiState.update { it.copy(showChangeError = true) }
+                }
+        }
+    }
+
+    /** 수정·삭제 카드 [취소]: 일정은 그대로 둔다 */
+    fun onCancelChangeCard(cardId: String) {
+        if (findChangeCard(cardId)?.status != CardStatus.PENDING) return
+        updateCard(cardId, CardStatus.DISMISSED)
+        viewModelScope.launch {
+            runBotTurn { chatBot.onChangesCancelled(context()) }
+        }
+    }
+
+    fun onChangeErrorShown() = _uiState.update { it.copy(showChangeError = false) }
+
     fun onRegisterErrorShown() = _uiState.update { it.copy(showRegisterError = false) }
 
     // ---------- 내부 ----------
@@ -145,6 +180,7 @@ class MainViewModel @Inject constructor(
             val message = when (output) {
                 is BotOutput.Text -> ChatMessage.Bot(newId(), now(), output.text, output.quickReplies)
                 is BotOutput.ConfirmCard -> ChatMessage.ScheduleCard(newId(), now(), output.drafts)
+                is BotOutput.ChangeCard -> ChatMessage.ChangeCard(newId(), now(), output.changes)
             }
             appendMessage(message)
         }
@@ -165,11 +201,19 @@ class MainViewModel @Inject constructor(
     private fun findCard(cardId: String): ChatMessage.ScheduleCard? =
         _uiState.value.messages.firstOrNull { it.id == cardId } as? ChatMessage.ScheduleCard
 
+    private fun findChangeCard(cardId: String): ChatMessage.ChangeCard? =
+        _uiState.value.messages.firstOrNull { it.id == cardId } as? ChatMessage.ChangeCard
+
     private fun updateCard(cardId: String, status: CardStatus) {
         _uiState.update { state ->
             state.copy(
                 messages = state.messages.map { msg ->
-                    if (msg is ChatMessage.ScheduleCard && msg.id == cardId) msg.copy(status = status) else msg
+                    when {
+                        msg.id != cardId -> msg
+                        msg is ChatMessage.ScheduleCard -> msg.copy(status = status)
+                        msg is ChatMessage.ChangeCard -> msg.copy(status = status)
+                        else -> msg
+                    }
                 },
             )
         }

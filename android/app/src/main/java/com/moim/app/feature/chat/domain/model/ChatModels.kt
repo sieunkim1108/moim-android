@@ -1,6 +1,7 @@
 package com.moim.app.feature.chat.domain.model
 
 import com.moim.app.core.model.ChatReminder
+import com.moim.app.core.model.Schedule
 import com.moim.app.core.model.ScheduleType
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -19,6 +20,17 @@ data class ScheduleDraft(
     val isDeadline: Boolean = false,
 ) {
     val isComplete: Boolean get() = date != null && time != null
+}
+
+/**
+ * 이미 저장된 일정을 바꾸자는 제안. 사용자가 [수정하기]/[삭제하기]를 눌러야 반영된다.
+ * [updated]가 null이면 삭제.
+ */
+data class ScheduleChange(
+    val original: Schedule,
+    val updated: Schedule?,
+) {
+    val isDelete: Boolean get() = updated == null
 }
 
 /** 일정 확인 카드 상태 */
@@ -58,12 +70,21 @@ sealed interface ChatMessage {
         val drafts: List<ScheduleDraft>,
         val status: CardStatus = CardStatus.PENDING,
     ) : ChatMessage
+
+    /** 기존 일정 수정·삭제 확인 카드 */
+    data class ChangeCard(
+        override val id: String,
+        override val sentAt: LocalDateTime,
+        val changes: List<ScheduleChange>,
+        val status: CardStatus = CardStatus.PENDING,
+    ) : ChatMessage
 }
 
 /** 눈송이가 한 번에 내놓는 응답 조각 */
 sealed interface BotOutput {
     data class Text(val text: String, val quickReplies: List<QuickReply> = emptyList()) : BotOutput
     data class ConfirmCard(val drafts: List<ScheduleDraft>) : BotOutput
+    data class ChangeCard(val changes: List<ScheduleChange>) : BotOutput
 }
 
 /** 눈송이가 대답을 기다리는 질문 (다음 메시지를 어떻게 해석할지 정함) */
