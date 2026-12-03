@@ -12,9 +12,12 @@ import com.moim.app.feature.dm.domain.usecase.ObserveRoomUseCase
 import com.moim.app.feature.dm.domain.usecase.RenameRoomUseCase
 import com.moim.app.feature.dm.domain.usecase.SendRoomMessageUseCase
 import com.moim.app.feature.dm.domain.usecase.SendRoomPhotoUseCase
+import com.moim.app.feature.meetup.domain.MeetupIntentResult
 import com.moim.app.feature.meetup.domain.model.MeetupVote
 import com.moim.app.feature.meetup.domain.model.VoteOption
 import com.moim.app.feature.meetup.domain.usecase.CancelMeetupVoteUseCase
+import com.moim.app.feature.meetup.domain.usecase.CheckProposedTimeUseCase
+import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupUseCase
 import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.CreateMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ExplainedCandidate
@@ -29,13 +32,17 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalDateTime
 import javax.inject.Inject
 
 data class DmRoomUiState(
@@ -45,6 +52,9 @@ data class DmRoomUiState(
     val input: String = "",
     val suggestions: List<ExplainedCandidate>? = null, // null = 계산 중
     val selectedSuggestion: Int = 0,
+    val proposal: ExplainedCandidate? = null, // "내일 7시 모이자"의 그 시간 + 가능 인원 (null = 계산 중)
+    val isCreatingMeetup: Boolean = false,
+    val meetupCreated: Boolean = false, // 제안 시간으로 모임을 만들었으면 버튼을 잠근다
     val votes: List<MeetupVote> = emptyList(), // 이 방의 투표들 (투표 카드가 meetupId로 찾아 쓴다)
     val isCreatingVote: Boolean = false,
     val isSendingPhoto: Boolean = false, // 사진 올리는 중 (+ 버튼 대신 로딩 표시)
@@ -57,12 +67,17 @@ enum class RoomMessageEvent {
     VOTE_CANCELLED, CANCEL_FAILED,
     RENAMED, RENAME_NOT_ALLOWED, RENAME_FAILED,
     PHOTO_FAILED,
+    MEETUP_CREATED, MEETUP_CREATE_FAILED,
 }
 
 private data class RoomLocal(
     val input: String = "",
     val suggestions: List<ExplainedCandidate>? = null,
     val selectedSuggestion: Int = 0,
+    val proposal: ExplainedCandidate? = null,
+    val proposalAt: LocalDateTime? = null,
+    val isCreatingMeetup: Boolean = false,
+    val meetupCreated: Boolean = false,
     val isCreatingVote: Boolean = false,
     val isSendingPhoto: Boolean = false,
     val message: RoomMessageEvent? = null,
@@ -76,6 +91,8 @@ class DmRoomViewModel @Inject constructor(
     private val sendMessage: SendRoomMessageUseCase,
     private val sendPhoto: SendRoomPhotoUseCase,
     private val recommend: RecommendMeetupUseCase,
+    private val checkProposedTime: CheckProposedTimeUseCase,
+    private val confirmMeetup: ConfirmMeetupUseCase,
     observeVotes: ObserveMeetupVotesUseCase,
     private val createVote: CreateMeetupVoteUseCase,
     private val toggleVote: ToggleMeetupVoteUseCase,
@@ -90,6 +107,9 @@ class DmRoomViewModel @Inject constructor(
     private val today = LocalDate.now(clock)
     private val local = MutableStateFlow(RoomLocal())
 
+    /** 단체방에서 마지막으로 감지한 "모임 잡자" (AI가 알아낸 제목·기간 + 코드로 계산한 시간). 추천·제안 카드와 모임 제목에 쓴다 */
+    private val meetupIntent = MutableStateFlow<MeetupIntentResult?>(null)
+
     val uiState: StateFlow<DmRoomUiState> = combine(
         observeRoom(roomId),
         observeRoom.messages(roomId),
@@ -103,6 +123,9 @@ class DmRoomViewModel @Inject constructor(
             input = l.input,
             suggestions = l.suggestions,
             selectedSuggestion = l.selectedSuggestion,
+            proposal = l.proposal,
+            isCreatingMeetup = l.isCreatingMeetup,
+            meetupCreated = l.meetupCreated,
             votes = votes,
             isCreatingVote = l.isCreatingVote,
             isSendingPhoto = l.isSendingPhoto,
@@ -112,12 +135,30 @@ class DmRoomViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { markRead(roomId) }
-        // 참여자 일정이 바뀌면 추천 시간을 다시 계산 (알고리즘 → AI 설명)
-        observeMembers(roomId)
-            .distinctUntilChanged()
-            .onEach { members ->
-                val result = recommend(members)
+        val members = observeMembers(roomId).distinctUntilChanged().shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+
+        // 추천 카드: 참여자 일정이나 모임 기간(AI 감지)이 바뀌면 다시 계산 (알고리즘 → AI 설명)
+        // 시간까지 말한 메시지("내일 7시 모이자")는 추천이 아니라 아래 제안 카드가 맡는다
+        val period = meetupIntent.filter { it?.proposedAt == null }.map { it?.period }.distinctUntilChanged()
+        combine(members, period) { m, p -> m to p }
+            .onEach { (m, p) ->
+                val result = recommend(m, period = p)
                 local.update { it.copy(suggestions = result, selectedSuggestion = 0) }
+            }
+            .launchIn(viewModelScope)
+
+        // 제안 카드: 말한 시간에 누가 되는지 계산
+        val proposedAt = meetupIntent.map { it?.proposedAt }.distinctUntilChanged()
+        combine(members, proposedAt) { m, at -> m to at }
+            .onEach { (m, at) ->
+                if (at == null) return@onEach
+                if (at != local.value.proposalAt) {
+                    local.update { it.copy(proposal = null, proposalAt = at, meetupCreated = false) }
+                }
+                // 만든 뒤에는 다시 계산하지 않는다 (방금 만든 모임이 바쁜 시간으로 잡혀 '0명 가능'이 되므로)
+                if (local.value.meetupCreated) return@onEach
+                val result = checkProposedTime(m, at)
+                local.update { it.copy(proposal = result) }
             }
             .launchIn(viewModelScope)
     }
@@ -129,7 +170,10 @@ class DmRoomViewModel @Inject constructor(
         val text = local.value.input
         if (text.isBlank()) return
         local.update { it.copy(input = "") }
-        viewModelScope.launch { sendMessage(room, text) }
+        viewModelScope.launch {
+            // 모임 얘기였으면 AI가 알아낸 제목·기간으로 추천을 다시 계산한다
+            sendMessage(room, text).getOrNull()?.let { meetupIntent.value = it }
+        }
     }
 
     /** [+] → 갤러리에서 사진을 고르면 호출된다. [uri]: 사진 선택기가 돌려준 content:// 주소 */
@@ -146,6 +190,30 @@ class DmRoomViewModel @Inject constructor(
 
     fun onSuggestionSelect(index: Int) = local.update { it.copy(selectedSuggestion = index) }
 
+    /** 제안 카드의 [이 시간으로 모임 만들기]: 기존 확정 흐름 그대로 (Supabase: confirm_meetup이 멤버 전원 캘린더에) */
+    fun onCreateProposedMeetup() {
+        val room = uiState.value.room ?: return
+        val proposal = local.value.proposal ?: return
+        if (local.value.isCreatingMeetup || local.value.meetupCreated) return
+        local.update { it.copy(isCreatingMeetup = true) }
+        viewModelScope.launch {
+            val result = confirmMeetup(
+                roomId = room.id,
+                roomTitle = room.title,
+                candidate = proposal.candidate,
+                reason = proposal.reason,
+                meetupTitle = meetupIntent.value?.title,
+            )
+            local.update {
+                it.copy(
+                    isCreatingMeetup = false,
+                    meetupCreated = result.isSuccess,
+                    message = if (result.isSuccess) RoomMessageEvent.MEETUP_CREATED else RoomMessageEvent.MEETUP_CREATE_FAILED,
+                )
+            }
+        }
+    }
+
     // ---------- 투표 ----------
 
     /** 추천 카드의 [투표 생성하기]: 지금 추천된 후보들로 투표를 연다 (카드는 실시간으로 방에 올라온다) */
@@ -159,7 +227,7 @@ class DmRoomViewModel @Inject constructor(
         }
         local.update { it.copy(isCreatingVote = true) }
         viewModelScope.launch {
-            val result = createVote(room.id, room.title, suggestions)
+            val result = createVote(room.id, room.title, suggestions, meetupTitle = meetupIntent.value?.title)
             val event = result.exceptionOrNull()?.let {
                 if (it is CreateMeetupVoteUseCase.NotEnoughOptions) RoomMessageEvent.VOTE_NOT_ENOUGH else RoomMessageEvent.VOTE_FAILED
             }
