@@ -144,9 +144,7 @@ fun DmListScreen(
                     IconButton(onClick = onAddFriendClick) {
                         Icon(Icons.Outlined.PersonAdd, contentDescription = stringResource(R.string.dm_add_friend), tint = Navy)
                     }
-                    IconButton(onClick = onNewChatClick) { // 새 단체 채팅방 만들기
-                        Icon(Icons.Outlined.EditNote, contentDescription = stringResource(R.string.dm_new_chat), tint = Navy)
-                    }
+
                     IconButton(
                         onClick = onProfileClick,
                         colors = IconButtonDefaults.iconButtonColors(containerColor = Navy, contentColor = White),
