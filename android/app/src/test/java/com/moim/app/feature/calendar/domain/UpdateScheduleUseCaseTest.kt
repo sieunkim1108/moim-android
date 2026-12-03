@@ -6,6 +6,7 @@ import com.moim.app.core.model.ScheduleSource
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.core.model.Visibility
 import com.moim.app.feature.calendar.domain.usecase.NewSchedule
+import com.moim.app.feature.calendar.domain.usecase.AddScheduleUseCase
 import com.moim.app.feature.calendar.domain.usecase.UpdateScheduleUseCase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -106,5 +107,28 @@ class UpdateScheduleUseCaseTest {
     fun failsWhenScheduleIsMissing() = runBlocking {
         val result = UpdateScheduleUseCase(FakeScheduleRepository())(original, input())
         assertTrue(result.isFailure)
+    }
+
+    // ---------- 소요 시간 ----------
+
+    @Test
+    fun usesChosenDurationWhenEditing() = runBlocking {
+        val result = UpdateScheduleUseCase(repoWithOriginal())(original, input().copy(durationMinutes = 180)).getOrThrow()
+        assertEquals(result.startAt.plusHours(3), result.endAt)
+    }
+
+    @Test
+    fun newScheduleUsesChosenDurationOrOneHour() = runBlocking {
+        val add = AddScheduleUseCase(FakeScheduleRepository())
+        val twoHours = add(input().copy(durationMinutes = 120)).getOrThrow()
+        assertEquals(twoHours.startAt.plusHours(2), twoHours.endAt)
+        val default = add(input()).getOrThrow()
+        assertEquals(default.startAt.plusHours(1), default.endAt)
+    }
+
+    @Test
+    fun assignmentIgnoresDuration() = runBlocking {
+        val result = AddScheduleUseCase(FakeScheduleRepository())(input(type = ScheduleType.ASSIGNMENT).copy(durationMinutes = 120)).getOrThrow()
+        assertEquals(result.startAt, result.endAt) // 마감은 시작=끝
     }
 }
