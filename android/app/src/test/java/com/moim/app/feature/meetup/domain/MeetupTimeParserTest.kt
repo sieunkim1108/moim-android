@@ -74,9 +74,10 @@ class MeetupTimeParserTest {
     }
 
     @Test
-    fun aiAndCodeAgreeOnDayWithTime() {
-        // AI(12일)와 코드(다음 주 = 12/7~13 안의 12일)가 겹치면 코드 계산대로: 12일 오후 2시 확인 카드
+    fun dayMustBeInsideTheSaidPeriod() {
+        // 코드는 '토요일'만 보고 이번 주 토요일(12/5)로 읽지만, "다음 주"(12/7~13) 밖이라 버린다
+        // → 기간 안에 있는 AI의 12일(토)을 쓴다: 12일 오후 2시 확인 카드
         val ai = MeetupIntentResult(periodStart = LocalDate.of(2026, 12, 12), periodEnd = LocalDate.of(2026, 12, 12))
-        assertEquals(LocalDate.of(2026, 12, 12).atTime(14, 0), parse("다음 주는 바쁘고 12일 토요일 2시 어때", ai).proposedAt)
+        assertEquals(LocalDate.of(2026, 12, 12).atTime(14, 0), parse("다음 주 12일 토요일 2시 어때", ai).proposedAt)
     }
 }
