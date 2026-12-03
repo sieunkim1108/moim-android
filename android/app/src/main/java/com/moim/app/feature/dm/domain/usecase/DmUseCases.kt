@@ -13,6 +13,7 @@ import com.moim.app.feature.meetup.domain.MeetupIntentResult
 import com.moim.app.feature.meetup.domain.MeetupTimeParser
 import kotlinx.coroutines.flow.Flow
 import java.time.Clock
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -60,7 +61,7 @@ class SendRoomMessageUseCase @Inject constructor(
         val messages = when (val at = intent.proposedAt) {
             // 시간까지 말했으면: 추천 대신 그 시간에 누가 되는지 확인 → [이 시간으로 모임 만들기]
             null -> listOf(
-                RoomMessage.Bot(newId(), now, "내가 ${count}명 ${intent.title?.let { "'$it' " }.orEmpty()}일정 비교해 볼게! 👀"),
+                RoomMessage.Bot(newId(), now, "${periodText(intent, now.toLocalDate())}${count}명 ${intent.title?.let { "'$it' " }.orEmpty()}일정 비교해 볼게! 👀"),
                 RoomMessage.MeetupSuggestion(newId(), now),
             )
             else -> listOf(
@@ -74,8 +75,18 @@ class SendRoomMessageUseCase @Inject constructor(
 
     private fun newId() = UUID.randomUUID().toString()
 
+    /** 알아들은 기간을 먼저 말해 준다 (잘못 알아들었으면 바로 보이게): "12/14(월)~12/20(일) 중에서 " / "12/5(토)에 " */
+    private fun periodText(intent: MeetupIntentResult, today: LocalDate): String {
+        // 이미 지난 기간이면 추천은 기본(오늘부터 2주)으로 돌아가니 기간을 말하지 않는다
+        val period = intent.period?.takeIf { !it.endInclusive.isBefore(today) } ?: return "내가 "
+        val from = maxOf(period.start, today)
+        val start = from.format(DAY_FORMAT)
+        return if (from == period.endInclusive) "${start}에 " else "${start}~${period.endInclusive.format(DAY_FORMAT)} 중에서 "
+    }
+
     private companion object {
         val PROPOSAL_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d(E) a h:mm", Locale.KOREAN)
+        val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("M/d(E)", Locale.KOREAN)
     }
 }
 

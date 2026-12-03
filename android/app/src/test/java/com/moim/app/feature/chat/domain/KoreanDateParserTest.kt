@@ -89,4 +89,26 @@ class KoreanDateParserTest {
         assertEquals(LocalDate.of(2026, 11, 5), drafts[0].date)
         assertNull(drafts[0].time) // 시간을 추측하지 않고 되묻는다
     }
+
+    @Test
+    fun weeksLater() {
+        assertEquals(LocalDate.of(2026, 11, 16), date("2주 뒤에 만나자"))
+        assertEquals(LocalDate.of(2026, 11, 16), date("2주일 후"))
+        assertEquals(LocalDate.of(2026, 11, 9), date("일주일 뒤 시험"))
+        assertEquals(LocalDate.of(2026, 11, 9), date("한 주 후"))
+        assertEquals(LocalDate.of(2026, 11, 9), date("다음 주 월요일")) // 요일 표현은 그대로
+    }
+
+    @Test
+    fun weekRanges() {
+        fun week(text: String) = KoreanDateParser.findWeek(text, today)
+        assertEquals(LocalDate.of(2026, 11, 9)..LocalDate.of(2026, 11, 15), week("다음 주에 보자"))
+        assertEquals(LocalDate.of(2026, 11, 9)..LocalDate.of(2026, 11, 15), week("담주 중에 회의하자"))
+        assertEquals(LocalDate.of(2026, 11, 16)..LocalDate.of(2026, 11, 22), week("다다음 주"))
+        assertEquals(LocalDate.of(2026, 11, 7)..LocalDate.of(2026, 11, 8), week("이번 주말에 놀자"))
+        assertEquals(LocalDate.of(2026, 11, 14)..LocalDate.of(2026, 11, 15), week("다음 주말"))
+        assertEquals(LocalDate.of(2026, 11, 16)..LocalDate.of(2026, 11, 22), week("2주 뒤에 만나자"))
+        assertNull(week("다음 주 월요일에 보자")) // 요일까지 말하면 하루
+        assertNull(week("내일 보자"))
+    }
 }

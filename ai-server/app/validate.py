@@ -33,13 +33,15 @@ def _reminders(kind: ScheduleType, prefs: NotificationPrefs) -> list[int]:
         return [prefs.exam_days_before]
     if kind == ScheduleType.ASSIGNMENT:
         return [prefs.assignment_days_before]
-    if kind == ScheduleType.APPOINTMENT:
+    if kind in (ScheduleType.APPOINTMENT, ScheduleType.MEETUP):
+        # 모임도 약속과 같은 알림 설정을 쓴다 (앱 FakeChatBotRepository와 같은 규칙)
         return [prefs.appointment_days_before]
     return []
 
 
 def _needs_time(s: ExtractedSchedule) -> bool:
-    return not s.all_day and not s.is_deadline and s.type in (ScheduleType.EXAM, ScheduleType.APPOINTMENT)
+    timed = (ScheduleType.EXAM, ScheduleType.APPOINTMENT, ScheduleType.MEETUP)
+    return not s.all_day and not s.is_deadline and s.type in timed
 
 
 def validate(extracted: list[ExtractedSchedule], today: date, prefs: NotificationPrefs) -> ValidationResult:

@@ -13,6 +13,15 @@ def test_relative_days():
     assert dates.find_date("3일 뒤", TODAY) == date(2026, 11, 8)
 
 
+def test_weeks_later():
+    assert dates.find_date("2주 뒤에 만나자", TODAY) == date(2026, 11, 19)
+    assert dates.find_date("2주일 후", TODAY) == date(2026, 11, 19)
+    assert dates.find_date("일주일 뒤 시험", TODAY) == date(2026, 11, 12)
+    assert dates.find_date("한 주 후", TODAY) == date(2026, 11, 12)
+    assert dates.find_date("이주 뒤", TODAY) == date(2026, 11, 19)
+    assert dates.find_date("다음 주 월요일", TODAY) == date(2026, 11, 9)  # 요일 표현은 그대로
+
+
 def test_weekdays():
     assert dates.find_date("다음 주 월요일", TODAY) == date(2026, 11, 9)
     assert dates.find_date("담주 월욜", TODAY) == date(2026, 11, 9)

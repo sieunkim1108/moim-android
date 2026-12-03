@@ -27,6 +27,14 @@ object KoreanDateParser {
     private val monthDayRegex = Regex("(\\d{1,2})\\s*월\\s*(\\d{1,2})\\s*일")
     private val slashDateRegex = Regex("(?<![\\d/])(\\d{1,2})/(\\d{1,2})(?![\\d/])")
     private val inDaysRegex = Regex("(\\d{1,2})\\s*일\\s*(?:뒤|후)")
+
+    /** "2주 뒤", "2주일 후", "일주일 뒤", "한 주 뒤", "이주 뒤" */
+    private val inWeeksRegex = Regex("(\\d{1,2}|한|두|세|네|일|이|삼|사)\\s*주\\s*일?\\s*(?:뒤|후)")
+    private val weekWords = mapOf("한" to 1, "일" to 1, "두" to 2, "이" to 2, "세" to 3, "삼" to 3, "네" to 4, "사" to 4)
+
+    /** 요일 없이 주만 말한 것: "다음 주에", "이번 주말". 뒤에 요일이 오면("다음 주 월요일") 날짜 표현이라 뺀다 */
+    private val weekendRegex = Regex("(다다음|다음|담|이번)\\s?주\\s?말")
+    private val weekRegex = Regex("(다다음|다음|담|이번)\\s?주(?!\\s*말)(?!\\s*[월화수목금토일](?:요일|욜))")
     private val relativeDayRegex = Regex("(오늘|내일|낼|모레|글피)")
     private val weekdayRegex =
         Regex("(?:(다다음\\s?주|다음\\s?주|담주|이번\\s?주|저번\\s?주)\\s*)?([월화수목금토일])(?:요일|욜)")
@@ -63,6 +71,9 @@ object KoreanDateParser {
         inDaysRegex.findAll(text).forEach { m ->
             candidates += Match(today.plusDays(m.groupValues[1].toLong()), m.range)
         }
+        inWeeksRegex.findAll(text).forEach { m ->
+            weeksOf(m.groupValues[1])?.let { candidates += Match(today.plusWeeks(it.toLong()), m.range) }
+        }
         weekdayRegex.findAll(text).forEach { m ->
             val dayOfWeek = weekdays.getValue(m.groupValues[2].single())
             candidates += Match(resolveWeekday(today, dayOfWeek, m.groupValues[1]), m.range)
@@ -75,7 +86,7 @@ object KoreanDateParser {
 
     /** 문장 속 모든 날짜 표현의 위치 (제목에서 지울 때 사용) */
     fun dateRanges(text: String): List<IntRange> =
-        listOf(monthDayRegex, slashDateRegex, relativeDayRegex, inDaysRegex, weekdayRegex)
+        listOf(monthDayRegex, slashDateRegex, relativeDayRegex, inDaysRegex, inWeeksRegex, weekdayRegex)
             .flatMap { regex -> regex.findAll(text).map { it.range }.toList() }
 
     /** 문장에서 시간을 찾는다. 오전/오후가 없고 1~7시면 오후로 본다 (예: "3시 수업" = 15시). */
@@ -102,6 +113,38 @@ object KoreanDateParser {
     fun timeRanges(text: String): List<IntRange> =
         listOf(noonRegex, clockTimeRegex, koreanTimeRegex)
             .flatMap { regex -> regex.findAll(text).map { it.range }.toList() }
+
+    /**
+     * 하루가 아니라 "주"를 말했을 때 그 기간 (단체방 모임 추천용). 주는 월요일부터 시작한다.
+     * - "다음 주에", "담주 중에" → 그 주 월~일
+     * - "이번 주말", "다음 주말" → 그 주 토~일
+     * - "2주 뒤에", "일주일 후" → 오늘 + N주가 들어 있는 주 월~일 (정확히 그날보다 그 주가 자연스럽다)
+     * 요일까지 말했으면("다음 주 월요일") null → findDate가 맡는다.
+     */
+    fun findWeek(text: String, today: LocalDate): ClosedRange<LocalDate>? {
+        val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        fun weekStart(qualifier: String): LocalDate = when (qualifier) {
+            "다음", "담" -> monday.plusWeeks(1)
+            "다다음" -> monday.plusWeeks(2)
+            else -> monday // 이번
+        }
+        weekendRegex.find(text)?.let { m ->
+            val start = weekStart(m.groupValues[1])
+            return start.plusDays(5)..start.plusDays(6)
+        }
+        weekRegex.find(text)?.let { m ->
+            val start = weekStart(m.groupValues[1])
+            return start..start.plusDays(6)
+        }
+        inWeeksRegex.find(text)?.let { m ->
+            val weeks = weeksOf(m.groupValues[1]) ?: return@let
+            val start = today.plusWeeks(weeks.toLong()).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            return start..start.plusDays(6)
+        }
+        return null
+    }
+
+    private fun weeksOf(word: String): Int? = word.toIntOrNull() ?: weekWords[word]
 
     /** "다음 주 월요일" 같은 요일 표현 → 날짜. 주는 월요일부터 시작한다. */
     internal fun resolveWeekday(today: LocalDate, dayOfWeek: DayOfWeek, qualifier: String): LocalDate {

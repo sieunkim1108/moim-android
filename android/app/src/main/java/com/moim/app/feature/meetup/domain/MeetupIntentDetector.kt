@@ -30,18 +30,26 @@ interface MeetupIntentDetector {
 
 /**
  * 메시지 속 날짜·시간은 코드(KoreanDateParser)로 다시 계산한다 (프로젝트 규칙: AI가 준 날짜를 그대로 믿지 않는다).
- * - 날짜 + 시간 ("내일 7시") → proposedAt
+ * - 날짜 + 시간 ("내일 7시", "2주 뒤 7시") → proposedAt (그 시간 확인 카드)
  * - 시간만 ("7시에 보자") → 오늘 그 시각. 이미 지났으면 시간 없는 것으로 본다 (추측해서 내일로 넘기지 않는다)
- * - 날짜만 ("토요일에 보자") → 그날 하루 안에서 추천
+ * - 주 ("다음 주에", "이번 주말", "2주 뒤에") → 그 주(주말) 안에서 추천
+ * - 하루 ("토요일에 보자") → 그날 하루 안에서 추천
+ * 코드가 못 알아본 기간("다음 달 초")은 AI가 준 기간을 그대로 쓴다.
  */
 object MeetupTimeParser {
     fun apply(intent: MeetupIntentResult, message: String, now: LocalDateTime): MeetupIntentResult {
         val today = now.toLocalDate()
         val date = KoreanDateParser.findDate(message, today)?.value
+        val week = KoreanDateParser.findWeek(message, today)
         val time = KoreanDateParser.findTime(message)?.value
-        val at = time?.let { (date ?: today).atTime(it) }?.takeIf { it.isAfter(now) }
+        // "다음 주 7시"처럼 주만 말하고 날짜가 없으면 오늘로 짐작하지 않는다
+        val at = time?.takeIf { date != null || week == null }
+            ?.let { (date ?: today).atTime(it) }
+            ?.takeIf { it.isAfter(now) }
         return when {
             at != null -> intent.copy(proposedAt = at)
+            week != null && !week.endInclusive.isBefore(today) ->
+                intent.copy(periodStart = maxOf(week.start, today), periodEnd = week.endInclusive)
             date != null && !date.isBefore(today) -> intent.copy(periodStart = date, periodEnd = date)
             else -> intent
         }
