@@ -3,6 +3,7 @@ package com.moim.app.feature.meetup.domain
 import com.moim.app.feature.chat.domain.KoreanDateParser
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 /**
  * 단체방에서 "모임 잡자"는 말을 알아챘을 때의 결과 (AI 서버 /meetup/intent 응답 + 코드로 계산한 시간).
@@ -15,6 +16,7 @@ data class MeetupIntentResult(
     val periodStart: LocalDate? = null,
     val periodEnd: LocalDate? = null,
     val proposedAt: LocalDateTime? = null,
+    val timeHint: LocalTime? = null, // 말한 시각 ("2시에"). 날짜를 못 정해도 추천 시간대를 맞추는 데 쓴다
 ) {
     val period: ClosedRange<LocalDate>? get() = periodStart?.let { it..(periodEnd ?: it) }
 }
@@ -46,12 +48,14 @@ object MeetupTimeParser {
         val at = time?.takeIf { date != null || week == null }
             ?.let { (date ?: today).atTime(it) }
             ?.takeIf { it.isAfter(now) }
+        // 말한 시각은 항상 기억해 둔다 → 추천 카드도 그 시간대(오전/오후/저녁)에서 고른다
+        val base = intent.copy(timeHint = time ?: intent.timeHint)
         return when {
-            at != null -> intent.copy(proposedAt = at)
+            at != null -> base.copy(proposedAt = at)
             week != null && !week.endInclusive.isBefore(today) ->
-                intent.copy(periodStart = maxOf(week.start, today), periodEnd = week.endInclusive)
-            date != null && !date.isBefore(today) -> intent.copy(periodStart = date, periodEnd = date)
-            else -> intent
+                base.copy(periodStart = maxOf(week.start, today), periodEnd = week.endInclusive)
+            date != null && !date.isBefore(today) -> base.copy(periodStart = date, periodEnd = date)
+            else -> base
         }
     }
 }

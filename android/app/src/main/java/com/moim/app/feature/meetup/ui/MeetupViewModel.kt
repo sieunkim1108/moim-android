@@ -13,6 +13,8 @@ import com.moim.app.feature.meetup.domain.TimeOfDay
 import com.moim.app.feature.meetup.domain.model.MeetupMember
 import com.moim.app.feature.meetup.domain.model.TimeRange
 import com.moim.app.feature.meetup.domain.usecase.ConfirmMeetupUseCase
+import java.time.LocalTime
+import com.moim.app.feature.meetup.domain.usecase.CheckProposedTimeUseCase
 import com.moim.app.feature.meetup.domain.usecase.CreateMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ExplainedCandidate
 import com.moim.app.feature.meetup.domain.usecase.ObserveMeetupMembersUseCase
@@ -48,6 +50,7 @@ data class MeetupUiState(
     val availability: Map<LocalDate, Availability> = emptyMap(),
     val recommendations: List<ExplainedCandidate>? = null, // null = 계산 중
     val recommendDate: LocalDate? = null, // null = 2주 전체에서 추천, 아니면 그날 안에서 추천
+    val customOptions: List<ExplainedCandidate> = emptyList(), // [직접 시간 정하기]로 추가한 시간 (최대 2개)
     val timeOfDay: TimeOfDay = RecommendMeetupUseCase.DEFAULT_TIME_OF_DAY, // 시간대 칩
     val selectedRecommendation: Int = 0,
     val durationMinutes: Long = RecommendMeetupUseCase.DEFAULT_DURATION_MINUTES, // 희망 소요시간 (슬라이더)
@@ -55,8 +58,11 @@ data class MeetupUiState(
     val confirmed: Boolean = false, // true면 화면이 채팅방으로 돌아간다
     val message: MeetupMessage? = null,
 ) {
+    /** 화면에 보이는 후보 = 추천 + 직접 고른 시간 (추천 계산 중이면 null) */
+    val options: List<ExplainedCandidate>? get() = recommendations?.let { it + customOptions }
+
     /** 후보가 2개 이상이어야 투표를 만들 수 있다 (1개면 바로 확정만 가능) */
-    val canVote: Boolean get() = (recommendations?.size ?: 0) >= CreateMeetupVoteUseCase.MIN_OPTIONS
+    val canVote: Boolean get() = (options?.size ?: 0) >= CreateMeetupVoteUseCase.MIN_OPTIONS
 
     /** 선택한 날 전원이 비는 시간대 */
     val commonFree: List<TimeRange> get() = MeetupScheduler.commonFreeRanges(members, selectedDate)
@@ -76,6 +82,7 @@ private data class MeetupLocal(
     val selectedDate: LocalDate,
     val dateChosenByUser: Boolean = false,
     val recommendDate: LocalDate? = null, // 달력에서 직접 누른 날 (추천 기준)
+    val customOptions: List<ExplainedCandidate> = emptyList(),
     val timeOfDay: TimeOfDay = RecommendMeetupUseCase.DEFAULT_TIME_OF_DAY,
     val recommendations: List<ExplainedCandidate>? = null,
     val selectedRecommendation: Int = 0,
@@ -93,6 +100,7 @@ class MeetupViewModel @Inject constructor(
     observeMembers: ObserveMeetupMembersUseCase,
     private val recommend: RecommendMeetupUseCase,
     private val confirmMeetup: ConfirmMeetupUseCase,
+    private val checkTime: CheckProposedTimeUseCase,
     private val createVote: CreateMeetupVoteUseCase,
     clock: Clock,
 ) : ViewModel() {
@@ -114,6 +122,7 @@ class MeetupViewModel @Inject constructor(
             },
             recommendations = l.recommendations,
             recommendDate = l.recommendDate,
+            customOptions = l.customOptions,
             timeOfDay = l.timeOfDay,
             selectedRecommendation = l.selectedRecommendation,
             durationMinutes = l.durationMinutes,
@@ -155,7 +164,26 @@ class MeetupViewModel @Inject constructor(
             dateChosenByUser = true,
             recommendDate = date,
             recommendations = null, // 계산 중 표시
+            customOptions = emptyList(), // 다른 날로 바꾸면 직접 고른 시간은 지운다
         )
+    }
+
+    /**
+     * [직접 시간 정하기]: 달력에서 고른 날의 [time]부터 희망 소요시간만큼.
+     * 그 시간에 누가 되는지 계산해서 후보 목록 끝에 붙이고 바로 선택한다 (최대 2개, 같은 시각이면 바꿔 끼움).
+     */
+    fun onCustomTimePick(time: LocalTime) {
+        val state = uiState.value
+        if (state.members.isEmpty()) return
+        val at = state.selectedDate.atTime(time)
+        viewModelScope.launch {
+            val option = checkTime(state.members, at, state.durationMinutes)
+            local.update { l ->
+                val others = l.customOptions.filterNot { it.candidate.date == option.candidate.date && it.candidate.start == option.candidate.start }
+                val custom = (others + option).takeLast(MAX_CUSTOM)
+                l.copy(customOptions = custom, selectedRecommendation = l.recommendations.orEmpty().size + custom.lastIndex)
+            }
+        }
     }
 
     /** 시간대 칩 (저녁/오후/오전): 바꾸면 그 시간대에서 다시 추천하고 달력 색도 바뀐다 */
@@ -172,7 +200,8 @@ class MeetupViewModel @Inject constructor(
     /** 희망 소요시간 슬라이더 (30분 단위) */
     fun onDurationChange(minutes: Long) = local.update {
         val snapped = MeetupScheduler.snapDuration(minutes)
-        if (snapped == it.durationMinutes) it else it.copy(durationMinutes = snapped, recommendations = null)
+        // 길이가 바뀌면 직접 고른 시간의 끝 시각도 달라지니 지운다
+        if (snapped == it.durationMinutes) it else it.copy(durationMinutes = snapped, recommendations = null, customOptions = emptyList())
     }
 
     fun onPrevMonth() = local.update { it.copy(visibleMonth = it.visibleMonth.minusMonths(1)) }
@@ -181,7 +210,8 @@ class MeetupViewModel @Inject constructor(
 
     /** 추천을 고르면 달력·타임라인도 그 날짜로 이동 */
     fun onRecommendationSelect(index: Int) = local.update { l ->
-        val date = l.recommendations?.getOrNull(index)?.candidate?.date ?: return@update l
+        val options = l.recommendations.orEmpty() + l.customOptions
+        val date = options.getOrNull(index)?.candidate?.date ?: return@update l
         l.copy(selectedRecommendation = index, selectedDate = date, visibleMonth = YearMonth.from(date), dateChosenByUser = true)
     }
 
@@ -189,7 +219,7 @@ class MeetupViewModel @Inject constructor(
     fun onConfirm() {
         val state = uiState.value
         val room = state.room ?: return
-        val picked = state.recommendations?.getOrNull(state.selectedRecommendation) ?: return
+        val picked = state.options?.getOrNull(state.selectedRecommendation) ?: return
         if (state.isConfirming) return
         local.update { it.copy(isConfirming = true) }
         viewModelScope.launch {
@@ -206,7 +236,7 @@ class MeetupViewModel @Inject constructor(
     fun onCreateVote() {
         val state = uiState.value
         val room = state.room ?: return
-        val candidates = state.recommendations ?: return
+        val candidates = state.options ?: return
         if (!state.canVote || state.isConfirming) return
         local.update { it.copy(isConfirming = true) }
         viewModelScope.launch {
@@ -228,3 +258,6 @@ private data class RecommendInput(
     val date: LocalDate?,
     val timeOfDay: TimeOfDay,
 )
+
+/** 직접 고른 시간은 2개까지 (추천 3개 + 2개 = 투표 후보 최대 5개) */
+private const val MAX_CUSTOM = 2

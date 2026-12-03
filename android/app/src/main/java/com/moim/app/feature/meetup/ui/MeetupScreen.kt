@@ -25,11 +25,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -48,10 +50,15 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +109,10 @@ import java.util.Locale
 private val DayFormat = DateTimeFormatter.ofPattern("M월 d일 (E)", Locale.KOREAN)
 private val HourFormat = DateTimeFormatter.ofPattern("a h시", Locale.KOREAN)
 
+/** 3:00 → "오후 3시", 3:30 → "오후 3시 30분" (30분 단위 후보가 "3시"로 잘려 보이지 않게) */
+private fun LocalTime.hourText(): String =
+    if (minute == 0) format(HourFormat) else format(DateTimeFormatter.ofPattern("a h시 m분", Locale.KOREAN))
+
 @Composable
 fun MeetupRoute(
     onBack: () -> Unit,
@@ -130,6 +141,7 @@ fun MeetupRoute(
         onCalendarClick = onCalendarClick,
         onShowAllRecommendations = viewModel::onShowAllRecommendations,
         onTimeOfDaySelect = viewModel::onTimeOfDaySelect,
+        onCustomTimePick = viewModel::onCustomTimePick,
     )
 }
 
@@ -154,7 +166,9 @@ fun MeetupScreen(
     onCalendarClick: () -> Unit = {},
     onShowAllRecommendations: () -> Unit = {},
     onTimeOfDaySelect: (TimeOfDay) -> Unit = {},
+    onCustomTimePick: (LocalTime) -> Unit = {},
 ) {
+    var showCustomPicker by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val confirmFailText = stringResource(R.string.meetup_confirm_failed)
     val voteFailText = stringResource(R.string.meetup_vote_failed)
@@ -202,7 +216,7 @@ fun MeetupScreen(
         bottomBar = {
             ConfirmBar(
                 canVote = uiState.canVote && !uiState.isConfirming,
-                canConfirm = !uiState.recommendations.isNullOrEmpty() && !uiState.isConfirming,
+                canConfirm = !uiState.options.isNullOrEmpty() && !uiState.isConfirming,
                 isLoading = uiState.isConfirming,
                 onCreateVote = onCreateVote,
                 onConfirm = onConfirm,
@@ -307,7 +321,8 @@ fun MeetupScreen(
                             }
                         }
                     }
-                    val list = uiState.recommendations
+                    val list = uiState.options
+                    val recommendedCount = uiState.recommendations?.size ?: 0
                     when {
                         list == null -> CircularProgressIndicator(color = Navy, modifier = Modifier.align(Alignment.CenterHorizontally))
                         list.isEmpty() -> Text(
@@ -317,15 +332,35 @@ fun MeetupScreen(
                         else -> list.forEachIndexed { i, item ->
                             RecommendationItem(
                                 item = item,
-                                isBest = i == 0,
+                                isBest = i == 0 && recommendedCount > 0,
+                                isCustom = i >= recommendedCount,
                                 selected = i == uiState.selectedRecommendation,
                                 onClick = { onRecommendationSelect(i) },
                             )
                         }
                     }
+                    // 추천에 원하는 시간이 없으면: 시작 시간을 직접 고른다 (누가 되는지 바로 계산)
+                    if (list != null) {
+                        TextButton(onClick = { showCustomPicker = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = Navy, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.meetup_custom_add), color = Navy, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    if (showCustomPicker) {
+        CustomTimeDialog(
+            initial = uiState.options?.getOrNull(uiState.selectedRecommendation)?.candidate?.start ?: LocalTime.of(14, 0),
+            onDismiss = { showCustomPicker = false },
+            onPick = {
+                showCustomPicker = false
+                onCustomTimePick(it)
+            },
+        )
     }
 }
 
@@ -333,6 +368,22 @@ private fun TimeOfDay.labelRes(): Int = when (this) {
     TimeOfDay.EVENING -> R.string.meetup_tod_evening
     TimeOfDay.AFTERNOON -> R.string.meetup_tod_afternoon
     TimeOfDay.MORNING -> R.string.meetup_tod_morning
+}
+
+/** [직접 시간 정하기]: 시작 시각을 고르는 시계 (길이는 희망 소요시간) */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomTimeDialog(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+    val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = false)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.meetup_custom_title)) },
+        text = { TimePicker(state = state) },
+        confirmButton = {
+            TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) { Text(stringResource(R.string.meetup_custom_pick)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
+    )
 }
 
 @Composable
@@ -403,7 +454,7 @@ private fun CommonFreeBanner(ranges: List<TimeRange>) {
             Text(stringResource(R.string.meetup_no_common), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
         } else {
             Text(
-                stringResource(R.string.meetup_common_free, "${longest.start.format(HourFormat)} ~ ${longest.end.format(HourFormat)}"),
+                stringResource(R.string.meetup_common_free, "${longest.start.hourText()} ~ ${longest.end.hourText()}"),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = PastelMintText,
@@ -491,7 +542,13 @@ private fun DurationSlider(
 }
 
 @Composable
-private fun RecommendationItem(item: ExplainedCandidate, isBest: Boolean, selected: Boolean, onClick: () -> Unit) {
+private fun RecommendationItem(
+    item: ExplainedCandidate,
+    isBest: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    isCustom: Boolean = false,
+) {
     val c = item.candidate
     Row(
         modifier = Modifier
@@ -514,13 +571,14 @@ private fun RecommendationItem(item: ExplainedCandidate, isBest: Boolean, select
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "${c.date.format(DayFormat)} ${c.start.format(HourFormat)} ~ ${c.end.format(HourFormat)} (${durationText(Duration.between(c.start, c.end).toMinutes())})",
+                text = "${c.date.format(DayFormat)} ${c.start.hourText()} ~ ${c.end.hourText()} (${durationText(Duration.between(c.start, c.end).toMinutes())})",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (isBest) Pill(stringResource(R.string.meetup_best), PastelPink, PastelPinkText)
+                if (isCustom) Pill(stringResource(R.string.meetup_custom_badge), SecondaryContainer, Navy)
                 if (c.isEveryone) {
                     Pill(stringResource(R.string.meetup_everyone, c.totalMembers), PastelMint, PastelMintText)
                 } else {

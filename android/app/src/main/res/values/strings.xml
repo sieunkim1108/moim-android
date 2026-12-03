@@ -359,6 +359,10 @@
     <string name="meetup_vote">추천 시간으로 투표 올리기</string>
     <string name="meetup_recommend_on_day">%1$s 안에서 추천했어요</string>
     <string name="meetup_recommend_all">2주 전체 보기</string>
+    <string name="meetup_custom_add">직접 시간 정하기</string>
+    <string name="meetup_custom_title">시작 시간 고르기</string>
+    <string name="meetup_custom_pick">추가</string>
+    <string name="meetup_custom_badge">직접 고른 시간</string>
     <string name="meetup_tod_evening">저녁 (5~8시)</string>
     <string name="meetup_tod_afternoon">오후 (1~5시)</string>
     <string name="meetup_tod_morning">오전 (9~12시)</string>

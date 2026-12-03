@@ -85,7 +85,8 @@ class MeetupSchedulerTest {
         val slots = MeetupScheduler.slotsOn(listOf(sieun), day, 120)
         assertEquals(3, slots.size)
         assertTrue(slots.all { it.date == day })
-        for (a in slots) for (b in slots) if (a !== b) assertTrue(!(a.start < b.end && b.start < a.end))
+        // 시작 시각이 서로 1시간 이상 떨어져 있다
+        for (a in slots) for (b in slots) if (a !== b) assertTrue(kotlin.math.abs(java.time.Duration.between(a.start, b.start).toMinutes()) >= 60)
         assertEquals(t(15), slots.first().start) // 선호 시간(오후 3시)이 1순위
     }
 
@@ -157,5 +158,20 @@ class MeetupSchedulerTest {
         val worst = MeetupScheduler.timePenalty(day, t(9), t(22)) +
             MeetupScheduler.bufferPenalty(day, t(9), t(22), listOf(me, sieun, jiwon))
         assertTrue(worst < 10_000L)
+    }
+
+    @Test
+    fun narrowChipWithLongMeetingStillGivesSeveralOptions() {
+        // 오후 칩(1~5시 시작) + 2시간 30분: 예전 규칙(겹치면 제외)으로는 1개뿐이었다
+        val slots = MeetupScheduler.slotsOn(listOf(freeAllDay), day, 150, timeOfDay = TimeOfDay.AFTERNOON)
+        assertEquals(3, slots.size)
+        assertTrue(slots.all { TimeOfDay.AFTERNOON.contains(it.start) })
+    }
+
+    @Test
+    fun timeOfDayFromSpokenTime() {
+        assertEquals(TimeOfDay.AFTERNOON, TimeOfDay.of(t(14))) // "2시에 보자" (오후 2시로 해석된 뒤)
+        assertEquals(TimeOfDay.MORNING, TimeOfDay.of(t(10)))
+        assertEquals(TimeOfDay.EVENING, TimeOfDay.of(t(19)))
     }
 }

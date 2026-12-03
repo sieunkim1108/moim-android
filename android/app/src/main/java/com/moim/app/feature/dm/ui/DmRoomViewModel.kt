@@ -24,6 +24,7 @@ import com.moim.app.feature.meetup.domain.usecase.ExplainedCandidate
 import com.moim.app.feature.meetup.domain.usecase.ObserveMeetupVotesUseCase
 import com.moim.app.feature.meetup.domain.usecase.ToggleMeetupVoteUseCase
 import com.moim.app.feature.meetup.domain.usecase.ObserveMeetupMembersUseCase
+import com.moim.app.feature.meetup.domain.TimeOfDay
 import com.moim.app.feature.meetup.domain.usecase.RecommendMeetupUseCase
 import com.moim.app.navigation.MoimRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -139,10 +140,14 @@ class DmRoomViewModel @Inject constructor(
 
         // 추천 카드: 참여자 일정이나 모임 기간(AI 감지)이 바뀌면 다시 계산 (알고리즘 → AI 설명)
         // 시간까지 말한 메시지("내일 7시 모이자")는 추천이 아니라 아래 제안 카드가 맡는다
-        val period = meetupIntent.filter { it?.proposedAt == null }.map { it?.period }.distinctUntilChanged()
+        // 말한 시각이 있으면("2시에") 그 시간대(오후)에서, 없으면 기본(저녁)에서 고른다
+        val period = meetupIntent.filter { it?.proposedAt == null }
+            .map { it?.period to it?.timeHint?.let(TimeOfDay::of) }
+            .distinctUntilChanged()
         combine(members, period) { m, p -> m to p }
             .onEach { (m, p) ->
-                val result = recommend(m, period = p)
+                val (range, timeOfDay) = p
+                val result = recommend(m, period = range, timeOfDay = timeOfDay ?: RecommendMeetupUseCase.DEFAULT_TIME_OF_DAY)
                 local.update { it.copy(suggestions = result, selectedSuggestion = 0) }
             }
             .launchIn(viewModelScope)
