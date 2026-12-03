@@ -247,6 +247,7 @@
     <string name="add_reminder_label">알림 시점 선택</string>
     <string name="add_reminder_hint">푸시 + 눈송이 챗봇 리마인드</string>
     <string name="add_reminder_days">%1$d일 전</string>
+    <string name="add_reminder_same_day">당일</string>
     <string name="add_visibility_label">내 일정 공개 범위</string>
     <string name="add_visibility_info">비공개 일정은 친구에게 내용 없이 표시돼요</string>
     <string name="add_save">일정 저장하기</string>

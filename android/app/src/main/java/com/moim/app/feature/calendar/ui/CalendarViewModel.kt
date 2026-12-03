@@ -3,6 +3,7 @@ package com.moim.app.feature.calendar.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moim.app.core.model.Friend
+import com.moim.app.core.model.ReminderChoices
 import com.moim.app.core.model.Schedule
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.core.model.ShareGroup
@@ -43,6 +44,7 @@ data class AddScheduleForm(
     val durationMinutes: Long = 60, // 소요 시간 (과제는 마감이라 안 씀)
     val location: String = "",
     val reminderDays: Set<Int> = setOf(1),
+    val reminderTouched: Boolean = false, // 사용자가 알림 칩을 직접 눌렀으면 true → 유형을 바꿔도 그대로 둔다
     val visibility: Visibility = Visibility.FRIENDS,
     val sharedRoomIds: Set<String> = emptySet(), // 그룹공개일 때 고른 단체방
     val showTitleError: Boolean = false,
@@ -50,6 +52,9 @@ data class AddScheduleForm(
     val isSaving: Boolean = false,
 ) {
     val isEditing: Boolean get() = editing != null
+
+    /** 알림 시점 칩: 모든 유형에서 당일/1일/3일/7일 전 (프로필 알림 설정과 같은 선택지) */
+    val reminderOptions: List<Int> get() = ReminderChoices.all
 
     /** 과제는 마감 시각만 있어서 소요 시간 칸을 숨긴다 */
     val hasDuration: Boolean get() = type != ScheduleType.ASSIGNMENT
@@ -179,6 +184,7 @@ class CalendarViewModel @Inject constructor(
         it.copy(
             form = AddScheduleForm(
                 date = it.selectedDate,
+                reminderDays = profileReminders(ScheduleType.APPOINTMENT), // 프로필 맞춤 알림이 기본값
                 visibility = currentUser.value?.defaultVisibility ?: Visibility.FRIENDS,
             ),
         )
@@ -200,6 +206,7 @@ class CalendarViewModel @Inject constructor(
                     .takeIf { !schedule.isDeadline && it > 0 } ?: 60L,
                 location = schedule.location.orEmpty(),
                 reminderDays = schedule.reminderDaysBefore.toSet(),
+                reminderTouched = true, // 수정할 때는 저장된 알림을 그대로
                 visibility = schedule.visibility,
                 sharedRoomIds = schedule.sharedRoomIds,
             ),
@@ -210,7 +217,21 @@ class CalendarViewModel @Inject constructor(
 
     fun onTitleChange(text: String) = updateForm { it.copy(title = text, showTitleError = false) }
 
-    fun onTypeSelect(type: ScheduleType) = updateForm { it.copy(type = type) }
+    /** 유형을 바꾸면, 알림을 직접 고치지 않았을 때만 그 유형의 프로필 맞춤 알림으로 바꿔 준다 */
+    fun onTypeSelect(type: ScheduleType) = updateForm {
+        if (it.reminderTouched) it.copy(type = type) else it.copy(type = type, reminderDays = profileReminders(type))
+    }
+
+    /** 프로필 > 맞춤 알림 설정에서 고른 값 (기타·수업은 프로필 설정이 없어서 비움) */
+    private fun profileReminders(type: ScheduleType): Set<Int> {
+        val prefs = currentUser.value?.notificationPrefs ?: return setOf(1)
+        return when (type) {
+            ScheduleType.EXAM -> prefs.examDays
+            ScheduleType.ASSIGNMENT -> prefs.assignmentDays
+            ScheduleType.APPOINTMENT, ScheduleType.MEETUP -> prefs.appointmentDays
+            ScheduleType.CLASS, ScheduleType.ETC -> emptySet()
+        }
+    }
 
     fun onDateChange(date: LocalDate) = updateForm { it.copy(date = date) }
 
@@ -223,7 +244,10 @@ class CalendarViewModel @Inject constructor(
 
     /** 알림 시점은 여러 개 고를 수 있다 (누를 때마다 켜고 끔) */
     fun onReminderToggle(days: Int) = updateForm {
-        it.copy(reminderDays = if (days in it.reminderDays) it.reminderDays - days else it.reminderDays + days)
+        it.copy(
+            reminderDays = if (days in it.reminderDays) it.reminderDays - days else it.reminderDays + days,
+            reminderTouched = true,
+        )
     }
 
     fun onVisibilitySelect(visibility: Visibility) = updateForm { it.copy(visibility = visibility, showGroupError = false) }

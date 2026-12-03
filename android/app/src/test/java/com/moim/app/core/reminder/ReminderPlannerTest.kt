@@ -76,4 +76,22 @@ class ReminderPlannerTest {
         )
         assertEquals(1, result.count { it.triggerAt.dayOfMonth == 17 })
     }
+
+    @Test
+    fun `프로필에서 여러 개 고르면 전부 예약한다`() {
+        val multi = prefs.withDays(appointment = setOf(0, 1))
+        val meet = schedule("1", ScheduleType.APPOINTMENT, LocalDateTime.of(2026, 11, 12, 15, 0))
+        val result = ReminderPlanner.plan(listOf(meet), multi, emptyList(), now)
+        assertEquals(
+            listOf(LocalDateTime.of(2026, 11, 11, 9, 0), LocalDateTime.of(2026, 11, 12, 14, 0)), // 1일 전 9시 + 당일 1시간 전
+            result.map { it.triggerAt },
+        )
+    }
+
+    @Test
+    fun `프로필 알림을 전부 끄면 알림이 없다`() {
+        val none = prefs.withDays(exam = emptySet())
+        val exam = schedule("1", ScheduleType.EXAM, LocalDateTime.of(2026, 11, 20, 10, 0))
+        assertTrue(ReminderPlanner.plan(listOf(exam), none, emptyList(), now).isEmpty())
+    }
 }

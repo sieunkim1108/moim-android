@@ -92,7 +92,6 @@ private val SelectableTypes = listOf(
     ScheduleType.ETC,
 )
 
-private val ReminderOptions = listOf(1, 3, 7)
 
 /** 소요 시간 칩 (분). 이 밖의 길이는 [직접]에서 끝나는 시간으로 고른다 */
 private val DurationOptions = listOf(30L, 60L, 120L, 180L)
@@ -271,10 +270,10 @@ fun AddScheduleSheetContent(
             },
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(MoimDimens.SpaceSm)) {
-                ReminderOptions.forEach { days ->
+                form.reminderOptions.forEach { days ->
                     val selected = days in form.reminderDays
                     Text(
-                        text = stringResource(R.string.add_reminder_days, days),
+                        text = if (days == 0) stringResource(R.string.add_reminder_same_day) else stringResource(R.string.add_reminder_days, days),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         color = if (selected) White else TextSecondary,

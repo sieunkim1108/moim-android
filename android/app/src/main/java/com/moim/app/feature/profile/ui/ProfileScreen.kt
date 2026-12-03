@@ -536,7 +536,7 @@ private fun PlanningTypeCard(selected: PlanningType, onSelect: (PlanningType) ->
     }
 }
 
-/** 맞춤 알림 설정: 시험·과제 1/3/7일 전, 약속 당일/1/3일 전 */
+/** 맞춤 알림 설정: 유형마다 당일/1일/3일/7일 전 중 여러 개 */
 @Composable
 private fun ReminderCard(prefs: NotificationPrefs, onChange: (ReminderCategory, Int) -> Unit) {
     SectionCard(
@@ -544,13 +544,13 @@ private fun ReminderCard(prefs: NotificationPrefs, onChange: (ReminderCategory, 
         subtitle = stringResource(R.string.profile_reminder_sub),
         trailing = { Icon(Icons.Outlined.NotificationsActive, contentDescription = null, tint = Navy) },
     ) {
-        ReminderRow(R.string.signup2_custom_exam, ScheduleExam, prefs.examDaysBefore, ReminderChoices.examOrAssignment) {
+        ReminderRow(R.string.signup2_custom_exam, ScheduleExam, prefs.examDays, ReminderChoices.all) {
             onChange(ReminderCategory.EXAM, it)
         }
-        ReminderRow(R.string.signup2_custom_assignment, ScheduleAssignment, prefs.assignmentDaysBefore, ReminderChoices.examOrAssignment) {
+        ReminderRow(R.string.signup2_custom_assignment, ScheduleAssignment, prefs.assignmentDays, ReminderChoices.all) {
             onChange(ReminderCategory.ASSIGNMENT, it)
         }
-        ReminderRow(R.string.profile_reminder_appointment, ScheduleAppointment, prefs.appointmentDaysBefore, ReminderChoices.appointment) {
+        ReminderRow(R.string.profile_reminder_appointment, ScheduleAppointment, prefs.appointmentDays, ReminderChoices.all) {
             onChange(ReminderCategory.APPOINTMENT, it)
         }
     }
@@ -560,7 +560,7 @@ private fun ReminderCard(prefs: NotificationPrefs, onChange: (ReminderCategory, 
 private fun ReminderRow(
     labelRes: Int,
     dotColor: androidx.compose.ui.graphics.Color,
-    selectedDays: Int,
+    selectedDays: Set<Int>,
     options: List<Int>,
     onSelect: (Int) -> Unit,
 ) {
@@ -580,7 +580,7 @@ private fun ReminderRow(
             modifier = Modifier.weight(1f),
         )
         options.forEach { days ->
-            val isSelected = days == selectedDays
+            val isSelected = days in selectedDays
             Text(
                 text = reminderDaysLabel(days),
                 style = MaterialTheme.typography.labelMedium,
@@ -588,11 +588,11 @@ private fun ReminderRow(
                 color = if (isSelected) White else TextSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .padding(start = 6.dp)
+                    .padding(start = 4.dp)
                     .clip(CircleShape)
                     .background(if (isSelected) Navy else SurfaceContainer)
-                    .clickable(role = Role.RadioButton) { onSelect(days) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .clickable(role = Role.Checkbox) { onSelect(days) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
             )
         }
     }
