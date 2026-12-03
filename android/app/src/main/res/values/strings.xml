@@ -161,6 +161,12 @@
 
     <!-- 메인 (눈송이 챗봇) -->
     <string name="main_open_calendar">캘린더 열기</string>
+    <string name="add_duration_label">소요 시간</string>
+    <string name="add_duration_custom">직접</string>
+    <string name="add_duration_end">%1$s에 끝나요 (%2$s)</string>
+    <string name="add_duration_minutes">%1$d분</string>
+    <string name="add_duration_hours">%1$d시간</string>
+    <string name="add_duration_hours_minutes">%1$d시간 %2$d분</string>
     <string name="calendar_today">오늘로 이동</string>
     <string name="main_open_dm">단체 DM 열기</string>
     <string name="main_open_profile">프로필 열기</string>

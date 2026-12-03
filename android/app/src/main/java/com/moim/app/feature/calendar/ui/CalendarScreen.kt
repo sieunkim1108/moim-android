@@ -117,6 +117,7 @@ fun CalendarRoute(
             onTypeSelect = viewModel::onTypeSelect,
             onDateChange = viewModel::onDateChange,
             onTimeChange = viewModel::onTimeChange,
+            onDurationChange = viewModel::onDurationChange,
             onLocationChange = viewModel::onLocationChange,
             onReminderToggle = viewModel::onReminderToggle,
             onVisibilitySelect = viewModel::onVisibilitySelect,
@@ -458,7 +459,7 @@ private fun CalendarScreenPreview() {
             onAddClick = {},
             onDeleteSchedule = {},
             onMessageShown = {},
-            addActions = AddScheduleActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            addActions = AddScheduleActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
         )
     }
 }

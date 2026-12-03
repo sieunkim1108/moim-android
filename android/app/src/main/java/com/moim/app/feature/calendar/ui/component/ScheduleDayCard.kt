@@ -60,6 +60,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val TimeFormat = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN)
+private val EndOnlyFormat = DateTimeFormatter.ofPattern("h:mm", Locale.KOREAN)
 private val ShortDate = DateTimeFormatter.ofPattern("M/d")
 
 /**
@@ -117,7 +118,12 @@ fun ScheduleDayCard(
                     Icon(Icons.Outlined.Schedule, contentDescription = null, tint = Navy, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = schedule.startAt.format(TimeFormat),
+                        // 길이가 있는 일정은 "오후 3:00 ~ 5:00", 마감·종일은 시작만
+                        text = if (!schedule.isDeadline && schedule.endAt.isAfter(schedule.startAt)) {
+                            schedule.startAt.format(TimeFormat) + " ~ " + schedule.endAt.format(EndOnlyFormat)
+                        } else {
+                            schedule.startAt.format(TimeFormat)
+                        },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = Navy,

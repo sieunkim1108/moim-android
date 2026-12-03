@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,12 +94,17 @@ private val SelectableTypes = listOf(
 
 private val ReminderOptions = listOf(1, 3, 7)
 
+/** 소요 시간 칩 (분). 이 밖의 길이는 [직접]에서 끝나는 시간으로 고른다 */
+private val DurationOptions = listOf(30L, 60L, 120L, 180L)
+private val EndTimeText = DateTimeFormatter.ofPattern("a h:mm", Locale.KOREAN)
+
 /** 바텀시트 안에 들어가는 콜백 묶음 (인자가 너무 많아지지 않게) */
 data class AddScheduleActions(
     val onTitleChange: (String) -> Unit,
     val onTypeSelect: (ScheduleType) -> Unit,
     val onDateChange: (LocalDate) -> Unit,
     val onTimeChange: (LocalTime) -> Unit,
+    val onDurationChange: (Long) -> Unit,
     val onLocationChange: (String) -> Unit,
     val onReminderToggle: (Int) -> Unit,
     val onVisibilitySelect: (Visibility) -> Unit,
@@ -122,6 +128,7 @@ fun AddScheduleSheetContent(
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showEndPicker by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -204,6 +211,41 @@ fun AddScheduleSheetContent(
                     fontWeight = FontWeight.Bold,
                     color = Navy,
                 )
+            }
+            // 소요 시간 (과제는 마감이라 숨김)
+            if (form.hasDuration) {
+                InfoRow(
+                    icon = { Icon(Icons.Outlined.Timer, contentDescription = null, tint = Navy) },
+                    label = stringResource(R.string.add_duration_label),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DurationOptions.forEach { minutes ->
+                                DurationPill(
+                                    text = durationText(minutes),
+                                    selected = form.durationMinutes == minutes,
+                                    onClick = { actions.onDurationChange(minutes) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            DurationPill(
+                                text = stringResource(R.string.add_duration_custom),
+                                selected = form.durationMinutes !in DurationOptions,
+                                onClick = { showEndPicker = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Text(
+                            text = stringResource(
+                                R.string.add_duration_end,
+                                form.time.plusMinutes(form.durationMinutes).format(EndTimeText),
+                                durationText(form.durationMinutes),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary,
+                        )
+                    }
+                }
             }
             InfoRow(
                 icon = { Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = Navy) },
@@ -336,6 +378,48 @@ fun AddScheduleSheetContent(
             },
         )
     }
+    // [직접]: 끝나는 시간을 고르면 시작과의 차이를 소요 시간으로 (시작보다 이르면 무시)
+    if (showEndPicker) {
+        ScheduleTimePickerDialog(
+            initial = form.time.plusMinutes(form.durationMinutes),
+            onDismiss = { showEndPicker = false },
+            onConfirm = { end ->
+                val minutes = java.time.Duration.between(form.time, end).toMinutes()
+                if (minutes >= 30) actions.onDurationChange(minutes)
+                showEndPicker = false
+            },
+        )
+    }
+}
+
+/** 90 → "1시간 30분", 60 → "1시간", 30 → "30분" */
+@Composable
+private fun durationText(minutes: Long): String {
+    val h = minutes / 60
+    val m = minutes % 60
+    return when {
+        h == 0L -> stringResource(R.string.add_duration_minutes, m.toInt())
+        m == 0L -> stringResource(R.string.add_duration_hours, h.toInt())
+        else -> stringResource(R.string.add_duration_hours_minutes, h.toInt(), m.toInt())
+    }
+}
+
+/** 알림 시점 칩과 같은 모양의 동그란 칩 */
+@Composable
+private fun DurationPill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        color = if (selected) White else TextSecondary,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (selected) Navy else SurfaceContainerLow)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+    )
 }
 
 @Composable
@@ -630,7 +714,7 @@ private fun AddScheduleSheetPreview() {
                 visibility = Visibility.GROUP,
                 sharedRoomIds = setOf("sw"),
             ),
-            actions = AddScheduleActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+            actions = AddScheduleActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
             groups = listOf(
                 ShareGroup("sw", "SW 모바일 팀플방"),
                 ShareGroup("study", "데이터분석 스터디"),

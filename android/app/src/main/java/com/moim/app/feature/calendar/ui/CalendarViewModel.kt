@@ -40,6 +40,7 @@ data class AddScheduleForm(
     val type: ScheduleType = ScheduleType.APPOINTMENT,
     val date: LocalDate,
     val time: LocalTime = LocalTime.of(14, 0),
+    val durationMinutes: Long = 60, // 소요 시간 (과제는 마감이라 안 씀)
     val location: String = "",
     val reminderDays: Set<Int> = setOf(1),
     val visibility: Visibility = Visibility.FRIENDS,
@@ -49,6 +50,9 @@ data class AddScheduleForm(
     val isSaving: Boolean = false,
 ) {
     val isEditing: Boolean get() = editing != null
+
+    /** 과제는 마감 시각만 있어서 소요 시간 칸을 숨긴다 */
+    val hasDuration: Boolean get() = type != ScheduleType.ASSIGNMENT
 }
 
 /** 캘린더 화면 상태 */
@@ -192,6 +196,8 @@ class CalendarViewModel @Inject constructor(
                 type = schedule.type,
                 date = schedule.startAt.toLocalDate(),
                 time = schedule.startAt.toLocalTime(),
+                durationMinutes = java.time.Duration.between(schedule.startAt, schedule.endAt).toMinutes()
+                    .takeIf { !schedule.isDeadline && it > 0 } ?: 60L,
                 location = schedule.location.orEmpty(),
                 reminderDays = schedule.reminderDaysBefore.toSet(),
                 visibility = schedule.visibility,
@@ -209,6 +215,9 @@ class CalendarViewModel @Inject constructor(
     fun onDateChange(date: LocalDate) = updateForm { it.copy(date = date) }
 
     fun onTimeChange(time: LocalTime) = updateForm { it.copy(time = time) }
+
+    /** 소요 시간 칩(30분·1·2·3시간) 또는 [직접]에서 끝나는 시간을 골랐을 때 */
+    fun onDurationChange(minutes: Long) = updateForm { it.copy(durationMinutes = minutes) }
 
     fun onLocationChange(text: String) = updateForm { it.copy(location = text) }
 
@@ -241,6 +250,7 @@ class CalendarViewModel @Inject constructor(
             title = form.title,
             type = form.type,
             startAt = form.date.atTime(form.time),
+            durationMinutes = form.durationMinutes.takeIf { form.hasDuration },
             location = form.location,
             reminderDaysBefore = form.reminderDays.toList(),
             visibility = form.visibility,

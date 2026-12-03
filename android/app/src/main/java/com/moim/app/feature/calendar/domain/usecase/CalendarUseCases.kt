@@ -61,9 +61,13 @@ data class NewSchedule(
     val reminderDaysBefore: List<Int>,
     val visibility: Visibility,
     val sharedRoomIds: Set<String> = emptySet(),
+    val durationMinutes: Long? = null, // 소요 시간 (null이면 새 일정은 1시간, 수정은 원래 길이). 과제는 무시
 )
 
-/** 직접 입력한 일정 저장. 과제는 마감 일정(시작=끝), 나머지는 기본 1시간. */
+/** 소요 시간 범위: 30분 ~ 12시간 (밤을 넘기는 일정은 아직 안 받는다) */
+internal fun Long.clampDuration(): Long = coerceIn(30L, 12 * 60L)
+
+/** 직접 입력한 일정 저장. 과제는 마감 일정(시작=끝), 나머지는 고른 소요 시간 (기본 1시간). */
 class AddScheduleUseCase @Inject constructor(
     private val repository: ScheduleRepository,
 ) {
@@ -75,7 +79,7 @@ class AddScheduleUseCase @Inject constructor(
             title = input.title.trim(),
             type = input.type,
             startAt = input.startAt,
-            endAt = if (isDeadline) input.startAt else input.startAt.plusHours(1),
+            endAt = if (isDeadline) input.startAt else input.startAt.plusMinutes((input.durationMinutes ?: 60L).clampDuration()),
             isDeadline = isDeadline,
             visibility = input.visibility,
             source = ScheduleSource.MANUAL,
@@ -89,7 +93,7 @@ class AddScheduleUseCase @Inject constructor(
 
 /**
  * 기존 일정 수정. id·만든 곳(source)·메모·종일 여부는 그대로 두고 입력값만 바꾼다.
- * 길이: 과제(마감)로 바뀌면 시작=끝, 원래 길이가 있던 일정이면 그 길이를 유지, 아니면 1시간.
+ * 길이: 과제(마감)로 바뀌면 시작=끝, 소요 시간을 골랐으면 그 길이, 아니면 원래 길이(없으면 1시간).
  */
 class UpdateScheduleUseCase @Inject constructor(
     private val repository: ScheduleRepository,
@@ -98,7 +102,8 @@ class UpdateScheduleUseCase @Inject constructor(
         validate(input)?.let { return Result.failure(it) }
         val isDeadline = input.type == ScheduleType.ASSIGNMENT
         val originalLength = Duration.between(original.startAt, original.endAt)
-        val length = if (original.isDeadline || originalLength <= Duration.ZERO) Duration.ofHours(1) else originalLength
+        val length = input.durationMinutes?.let { Duration.ofMinutes(it.clampDuration()) } // 새로 고른 소요 시간
+            ?: if (original.isDeadline || originalLength <= Duration.ZERO) Duration.ofHours(1) else originalLength
         val schedule = original.copy(
             title = input.title.trim(),
             type = input.type,
