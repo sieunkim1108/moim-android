@@ -28,8 +28,9 @@ class MarkRoomReadUseCase @Inject constructor(private val repository: DmReposito
 }
 
 /**
- * 단체방에 글 보내기.
+ * 채팅방(단체방·1:1)에 글 보내기.
  * 모임 얘기("언제", "놀자", "모임" ...)가 나오면 눈송이가 일정 비교를 제안한다.
+ * 제안은 보낸 사람 화면에만 보인다 (서버에 저장 안 함) → 1:1 대화에 끼어들어도 상대에게 부담이 없다.
  * TODO: 실제로는 서버의 AI가 대화 흐름을 보고 판단
  */
 class SendRoomMessageUseCase @Inject constructor(
@@ -40,7 +41,7 @@ class SendRoomMessageUseCase @Inject constructor(
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return Result.success(Unit)
         val result = repository.sendMessage(room.id, trimmed)
-        if (result.isSuccess && room.type == RoomType.GROUP && isMeetupTalk(trimmed)) {
+        if (result.isSuccess && room.type.canMeetup && isMeetupTalk(trimmed)) {
             val now = LocalDateTime.now(clock)
             repository.postBotMessages(
                 room.id,

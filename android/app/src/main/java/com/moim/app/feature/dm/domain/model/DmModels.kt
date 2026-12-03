@@ -3,7 +3,12 @@ package com.moim.app.feature.dm.domain.model
 import java.time.LocalDateTime
 
 /** 채팅방 종류: 1:1 / 단체 / 눈송이(AI 비서) */
-enum class RoomType { DIRECT, GROUP, BOT }
+enum class RoomType {
+    DIRECT, GROUP, BOT;
+
+    /** 모임 잡기([모임] 버튼·눈송이 제안·투표)를 쓸 수 있는 방: 1:1과 단체방 (눈송이 방 제외) */
+    val canMeetup: Boolean get() = this != BOT
+}
 
 /** 채팅방 참여자 */
 data class RoomMember(
