@@ -36,8 +36,33 @@ class MeetupTimeParserTest {
 
     @Test
     fun noDateOrTimeKeepsAiResult() {
-        val ai = MeetupIntentResult(title = "팀플 회의", periodStart = LocalDate.of(2026, 12, 7), periodEnd = LocalDate.of(2026, 12, 11))
-        assertEquals(ai, parse("다음 주 중에 팀플 회의 하자", ai))
+        // 코드가 못 알아보는 기간("다음 달 초")은 AI가 준 값을 그대로 쓴다
+        val ai = MeetupIntentResult(title = "팀플 회의", periodStart = LocalDate.of(2027, 1, 4), periodEnd = LocalDate.of(2027, 1, 8))
+        assertEquals(ai, parse("다음 달 초에 팀플 회의 하자", ai))
         assertNull(parse("만나자").proposedAt)
+    }
+
+    @Test
+    fun weekExpressionsBecomePeriods() {
+        assertEquals(LocalDate.of(2026, 12, 14)..LocalDate.of(2026, 12, 20), parse("2주 뒤에 만나자").period)
+        assertEquals(LocalDate.of(2026, 12, 7)..LocalDate.of(2026, 12, 13), parse("다음 주에 회의 하자").period)
+        assertEquals(LocalDate.of(2026, 12, 5)..LocalDate.of(2026, 12, 6), parse("이번 주말에 보자").period)
+        // 이번 주는 오늘부터
+        assertEquals(LocalDate.of(2026, 12, 3)..LocalDate.of(2026, 12, 6), parse("이번 주에 한 번 보자").period)
+    }
+
+    @Test
+    fun weekWithTimeButNoDayIsNotGuessed() {
+        val result = parse("다음 주 7시에 보자")
+        assertNull(result.proposedAt) // 오늘 7시로 짐작하지 않는다
+        assertEquals(LocalDate.of(2026, 12, 7)..LocalDate.of(2026, 12, 13), result.period)
+        assertEquals(LocalDate.of(2026, 12, 17).atTime(19, 0), parse("2주 뒤 7시에 보자").proposedAt)
+    }
+
+    @Test
+    fun codePeriodOverridesAi() {
+        // AI가 "2주 뒤"를 "오늘부터 2주 동안"으로 잘못 줘도 코드가 다시 계산한다
+        val ai = MeetupIntentResult(periodStart = now.toLocalDate(), periodEnd = LocalDate.of(2026, 12, 17))
+        assertEquals(LocalDate.of(2026, 12, 14)..LocalDate.of(2026, 12, 20), parse("2주 뒤에 만나자", ai).period)
     }
 }

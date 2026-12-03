@@ -36,8 +36,11 @@ class RecommendMeetupUseCase @Inject constructor(
         period: ClosedRange<LocalDate>? = null, // 단체방에서 AI가 알아낸 기간 ("다음 주 중에"). 없으면 오늘부터 days일
     ): List<ExplainedCandidate> {
         val now = LocalDateTime.now(clock)
-        val candidates = if (onDate != null) {
-            MeetupScheduler.slotsOn(members, onDate, durationMinutes, notBefore = now, timeOfDay = timeOfDay)
+        // 기간이 하루뿐이면("토요일에 보자") 하루에 하나씩 고르는 대신 그날 안에서 여러 개 (투표하려면 2개 이상 필요)
+        val singleDay = period?.takeIf { it.start == it.endInclusive && !it.start.isBefore(now.toLocalDate()) }?.start
+        val day = onDate ?: singleDay
+        val candidates = if (day != null) {
+            MeetupScheduler.slotsOn(members, day, durationMinutes, notBefore = now, timeOfDay = timeOfDay)
         } else {
             val today = now.toLocalDate()
             val periodDates = period?.let { p ->
