@@ -18,8 +18,26 @@ data class ScheduleDraft(
     val date: LocalDate?,
     val time: LocalTime?,
     val isDeadline: Boolean = false,
+    val endTime: LocalTime? = null, // "10시까지"처럼 끝나는 시각을 말했을 때. 없으면 기본 길이(1시간)
+    val location: String? = null, // "학교 근처에서"처럼 장소를 말했을 때
 ) {
     val isComplete: Boolean get() = date != null && time != null
+
+    /**
+     * 저장될 때의 시작~끝 시각. 날짜·시각이 아직 없으면 null.
+     * 마감 일정은 시작=끝, 끝나는 시각을 말했으면 그 시각 ("4시부터 10시까지"), 아니면 기본 1시간 (수업은 75분)
+     */
+    fun timeRange(): Pair<LocalDateTime, LocalDateTime>? {
+        if (date == null || time == null) return null
+        val start = date.atTime(time)
+        val end = when {
+            isDeadline -> start
+            endTime != null -> date.atTime(endTime).let { if (it.isAfter(start)) it else it.plusDays(1) } // 자정 넘기면 다음 날
+            type == ScheduleType.CLASS -> start.plusMinutes(75)
+            else -> start.plusHours(1)
+        }
+        return start to end
+    }
 }
 
 /**

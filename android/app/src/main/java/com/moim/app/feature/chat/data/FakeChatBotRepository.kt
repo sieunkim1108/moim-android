@@ -43,9 +43,10 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
                 BotOutput.Text(
                     text = text,
                     quickReplies = listOf(
+                        // 첫 인사 아래 예시 버튼: 조회 / 이번 주 / 수정 (등록은 직접 말하는 게 자연스러워서 뺐다)
                         QuickReply("오늘 일정 알려줘"),
-                        QuickReply("내일 3시에 팀플 회의 있어"),
-                        QuickReply("금요일까지 과제 있어"),
+                        QuickReply("이번 주 일정 알려줘"),
+                        QuickReply("일정 수정하고 싶어"),
                     ),
                 ),
             ),
@@ -108,7 +109,13 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
         }
         val remindDate = eventDate.minusDays(daysBefore.toLong())
         if (!remindDate.isAfter(today)) {
-            return BotTurn(listOf(BotOutput.Text("캘린더에 넣어뒀어! 얼마 안 남았으니까 오늘부터 같이 준비하자 💙")))
+            // "준비하자"는 시험·과제에만 어울린다. 약속(카공, 밥 약속)에 붙으면 어색해서 나눈다
+            val text = if (target.type == ScheduleType.EXAM || target.type == ScheduleType.ASSIGNMENT) {
+                "캘린더에 넣어뒀어! 얼마 안 남았으니까 오늘부터 같이 준비하자 💙"
+            } else {
+                "캘린더에 넣어뒀어! 즐거운 시간 보내 💙"
+            }
+            return BotTurn(listOf(BotOutput.Text(text)))
         }
 
         val what = if (target.type == ScheduleType.EXAM) "공부" else "준비"

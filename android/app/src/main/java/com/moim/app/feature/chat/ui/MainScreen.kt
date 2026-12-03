@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moim.app.R
+import com.moim.app.core.model.ScheduleOverlap
+import com.moim.app.core.model.Schedule
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.feature.chat.domain.model.CardStatus
 import com.moim.app.feature.chat.domain.model.ChatMessage
@@ -70,6 +72,7 @@ fun MainRoute(
     viewModel: MainViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val schedules by viewModel.schedules.collectAsStateWithLifecycle()
     NotificationPermissionEffect() // 일정 알림을 보내려면 알림 권한이 필요하다
     MainScreen(
         uiState = uiState,
@@ -86,6 +89,7 @@ fun MainRoute(
         onApplyChangeCard = viewModel::onApplyChangeCard,
         onCancelChangeCard = viewModel::onCancelChangeCard,
         onChangeErrorShown = viewModel::onChangeErrorShown,
+        existingSchedules = schedules,
     )
 }
 
@@ -111,6 +115,7 @@ fun MainScreen(
     onApplyChangeCard: (String) -> Unit = {},
     onCancelChangeCard: (String) -> Unit = {},
     onChangeErrorShown: () -> Unit = {},
+    existingSchedules: List<Schedule> = emptyList(), // 겹침 경고용 내 일정
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val registerFailed = stringResource(R.string.main_register_failed)
@@ -217,8 +222,17 @@ fun MainScreen(
                     }
 
                     is ChatMessage.ScheduleCard -> BotMessageRow(showHeader = showHeader) {
+                        // 등록하려는 일정마다 겹치는 기존 일정 (일정 목록이 바뀌면 다시 계산)
+                        val conflicts = remember(message.drafts, existingSchedules) {
+                            message.drafts.associate { draft ->
+                                draft.id to draft.timeRange()
+                                    ?.let { (start, end) -> ScheduleOverlap.find(start, end, existingSchedules, excludeId = draft.id) }
+                                    .orEmpty()
+                            }
+                        }
                         ScheduleConfirmCard(
                             drafts = message.drafts,
+                            conflicts = conflicts,
                             status = message.status,
                             onRegister = { onRegisterCard(message.id) },
                             onEdit = { onEditCard(message.id) },
@@ -226,8 +240,14 @@ fun MainScreen(
                     }
 
                     is ChatMessage.ChangeCard -> BotMessageRow(showHeader = showHeader) {
+                        val conflicts = remember(message.changes, existingSchedules) {
+                            message.changes.associate { change ->
+                                change.original.id to change.updated?.let { ScheduleOverlap.find(it, existingSchedules) }.orEmpty()
+                            }
+                        }
                         ScheduleChangeCard(
                             changes = message.changes,
+                            conflicts = conflicts,
                             status = message.status,
                             onApply = { onApplyChangeCard(message.id) },
                             onCancel = { onCancelChangeCard(message.id) },

@@ -59,8 +59,8 @@ class MainViewModel @Inject constructor(
 
     private val currentUser = observeCurrentUser()
 
-    // 내 일정 목록 (눈송이가 "오늘 일정 2개야"를 말할 때 사용)
-    private val schedules: StateFlow<List<Schedule>> = scheduleRepository.observeSchedules()
+    // 내 일정 목록 (눈송이가 "오늘 일정 2개야"를 말할 때, 카드의 "시간이 겹쳐요" 경고에 사용)
+    val schedules: StateFlow<List<Schedule>> = scheduleRepository.observeSchedules()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _uiState = MutableStateFlow(MainUiState(today = LocalDate.now(clock)))

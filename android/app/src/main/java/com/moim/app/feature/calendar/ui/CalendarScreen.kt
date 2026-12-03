@@ -270,7 +270,7 @@ fun CalendarScreen(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = White,
         ) {
-            AddScheduleSheetContent(form = uiState.form, actions = addActions, groups = uiState.shareGroups)
+            AddScheduleSheetContent(form = uiState.form, actions = addActions, groups = uiState.shareGroups, conflicts = uiState.formConflicts)
         }
     }
 }

@@ -26,13 +26,7 @@ class RegisterDraftsUseCase @Inject constructor(
     }
 
     private fun ScheduleDraft.toSchedule(visibility: Visibility): Schedule {
-        val start = requireNotNull(date).atTime(requireNotNull(time))
-        // 마감 일정은 시작=끝, 나머지는 기본 1시간 (수업은 75분)
-        val end = when {
-            isDeadline -> start
-            type == ScheduleType.CLASS -> start.plusMinutes(75)
-            else -> start.plusHours(1)
-        }
+        val (start, end) = requireNotNull(timeRange()) // 겹침 경고와 같은 계산을 쓰려고 한 곳에 모아 둠
         return Schedule(
             id = id,
             title = title,
@@ -42,6 +36,7 @@ class RegisterDraftsUseCase @Inject constructor(
             isDeadline = isDeadline,
             visibility = visibility,
             source = ScheduleSource.CHAT,
+            location = location,
         )
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Schedule
@@ -38,9 +39,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moim.app.R
+import com.moim.app.core.model.Schedule
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.feature.chat.domain.model.CardStatus
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
+import com.moim.app.ui.component.OverlapWarning
 import com.moim.app.ui.theme.MoimDimens
 import com.moim.app.ui.theme.MoimTheme
 import com.moim.app.ui.theme.Navy
@@ -58,6 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val CardTimeFormat = DateTimeFormatter.ofPattern("M/d(E) a h:mm", Locale.KOREAN)
+private val CardEndFormat = DateTimeFormatter.ofPattern("h:mm", Locale.KOREAN)
 private val CardDeadlineFormat = DateTimeFormatter.ofPattern("M/d(E) HH:mm", Locale.KOREAN)
 
 /**
@@ -71,6 +75,7 @@ fun ScheduleConfirmCard(
     onRegister: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
+    conflicts: Map<String, List<Schedule>> = emptyMap(), // 일정 id → 겹치는 기존 일정
 ) {
     Surface(
         color = White,
@@ -82,7 +87,10 @@ fun ScheduleConfirmCard(
             modifier = Modifier.padding(MoimDimens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(MoimDimens.SpaceSm),
         ) {
-            drafts.forEach { DraftItem(it) }
+            drafts.forEach { draft ->
+                DraftItem(draft)
+                if (status == CardStatus.PENDING) OverlapWarning(conflicts[draft.id].orEmpty())
+            }
 
             HorizontalDivider(color = OutlineVariant, modifier = Modifier.padding(vertical = MoimDimens.SpaceXs))
 
@@ -168,6 +176,16 @@ private fun DraftItem(draft: ScheduleDraft) {
                     color = TextSecondary,
                 )
             }
+            // 장소를 말했으면 한 줄 더: 📍 학교 근처
+            draft.location?.let { place ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+                    Text(place, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                }
+            }
         }
     }
 }
@@ -219,7 +237,8 @@ private fun ScheduleDraft.whenText(): String {
     return if (isDeadline) {
         stringResource(R.string.card_deadline_suffix, dateTime.format(CardDeadlineFormat))
     } else {
-        dateTime.format(CardTimeFormat)
+        // 끝나는 시각을 알면 "12/5(토) 오후 4:00 ~ 10:00"
+        dateTime.format(CardTimeFormat) + (endTime?.let { " ~ " + it.format(CardEndFormat) } ?: "")
     }
 }
 

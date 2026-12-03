@@ -71,8 +71,10 @@ internal data class CandidateBody(
     val type: String,
     val date: String,
     @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null, // 서버는 원래 보내고 있었는데 앱이 안 받아서 버려지고 있었다
     @SerialName("all_day") val allDay: Boolean = false,
     @SerialName("is_deadline") val isDeadline: Boolean = false,
+    val location: String? = null, // 이것도 서버는 보내는데 앱이 안 받고 있었다
 )
 
 /** 수정 카드 한 줄: 바뀐 뒤의 값 */
@@ -206,5 +208,7 @@ internal object AiServerProtocol {
                 else -> null
             },
         isDeadline = isDeadline,
+        endTime = endTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() }?.takeIf { !isDeadline },
+        location = location?.trim()?.takeIf { it.isNotEmpty() },
     )
 }
