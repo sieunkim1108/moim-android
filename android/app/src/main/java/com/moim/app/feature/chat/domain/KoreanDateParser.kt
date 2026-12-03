@@ -38,7 +38,7 @@ object KoreanDateParser {
     private val weekRegex = Regex("(다다음|다음|담|이번)\\s?주(?!\\s*말)(?!\\s*[월화수목금토일](?:요일|욜))")
     private val relativeDayRegex = Regex("(오늘|내일|낼|모레|글피)")
     private val weekdayRegex =
-        Regex("(?:(다다음\\s?주|다음\\s?주|담주|이번\\s?주|저번\\s?주)\\s*)?([월화수목금토일])(?:요일|욜)")
+        Regex("(?:(다다음\\s?주|다음\\s?주|담주|이번\\s?주|저번\\s?주)\\s*(?:부터|에는|엔|에|의)?\\s*)?([월화수목금토일])(?:요일|욜)")
 
     private val clockTimeRegex = Regex("(오전|오후|아침|낮|저녁|밤|새벽)?\\s*(\\d{1,2}):(\\d{2})")
     private val koreanTimeRegex =

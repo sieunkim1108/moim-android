@@ -110,17 +110,26 @@ sealed interface PendingQuestion {
     /** 날짜나 시간이 빠진 일정을 채우는 중 */
     data class MissingInfo(val drafts: List<ScheduleDraft>) : PendingQuestion
 
-    /** "공부 알림 보내줄까?"에 대한 답을 기다리는 중 */
+    /**
+     * "알림 보내줄까?"에 대한 답을 기다리는 중.
+     * [daysBefore]가 비어 있으면 [remindDate]부터 매일 준비 알림, 있으면 [scheduleId] 일정의 "며칠 전" 알림에 더한다.
+     */
     data class ReminderOffer(
         val remindDate: LocalDate,
         val eventDate: LocalDate,
         val title: String = "",
+        val scheduleId: String? = null,
+        val daysBefore: List<Int> = emptyList(),
     ) : PendingQuestion
 }
+
+/** 이미 있는 일정의 "며칠 전" 알림에 더할 날들 (예: 리눅스 시험에 3일 전·하루 전) */
+data class ScheduleReminderDays(val scheduleId: String, val daysBefore: List<Int>)
 
 /** 눈송이의 한 턴: 보낼 응답들 + 다음에 기다릴 질문 + (있으면) 새로 예약할 준비 알림 */
 data class BotTurn(
     val outputs: List<BotOutput>,
     val pending: PendingQuestion? = null,
     val reminder: ChatReminder? = null,
+    val reminderDays: ScheduleReminderDays? = null,
 )

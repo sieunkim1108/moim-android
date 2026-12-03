@@ -14,7 +14,9 @@ IN_DAYS = re.compile(r"(\d{1,2})\s*일\s*(?:뒤|후)")
 # "2주 뒤", "2주일 후", "일주일 뒤", "한 주 뒤", "이주 뒤"
 IN_WEEKS = re.compile(r"(\d{1,2}|한|두|세|네|일|이|삼|사)\s*주\s*일?\s*(?:뒤|후)")
 WEEK_WORDS = {"한": 1, "일": 1, "두": 2, "이": 2, "세": 3, "삼": 3, "네": 4, "사": 4}
-WEEKDAY = re.compile(r"(?:(다다음\s?주|다음\s?주|담주|이번\s?주|저번\s?주)\s*)?([월화수목금토일])(?:요일|욜)")
+# "다다음주 일요일"뿐 아니라 "다다음주부터 일요일", "다음 주에 화요일"처럼 사이에 조사가 와도 그 주로 본다
+WEEKDAY = re.compile(r"(?:(다다음\s?주|다음\s?주|담주|이번\s?주|저번\s?주)\s*(?:부터|에는|엔|에|의)?\s*)?([월화수목금토일])(?:요일|욜)")
+WEEK_ONLY = re.compile(r"(다다음\s?주|다음\s?주|담주|이번\s?주)")
 
 CLOCK_TIME = re.compile(r"(오전|오후|아침|낮|저녁|밤|새벽)?\s*(\d{1,2}):(\d{2})")
 KOREAN_TIME = re.compile(r"(오전|오후|아침|낮|저녁|밤|새벽)?\s*(\d{1,2})\s*시(?![간험])(?:\s*(반)|\s*(\d{1,2})\s*분)?")
@@ -48,6 +50,39 @@ def resolve_weekday(today: date, weekday: int, qualifier: str | None) -> date:
         return monday - timedelta(weeks=1) + timedelta(days=weekday)
     # 그냥 "금요일" = 오늘 포함 다가오는 금요일
     return today + timedelta(days=(weekday - today.weekday()) % 7)
+
+
+def from_spec(spec, today: date, align_weekday: bool = False) -> date | None:
+    """
+    AI가 채운 칸(DateSpec) → 날짜. 글자를 다시 읽지 않고 숫자만으로 계산한다.
+    align_weekday: 반복 일정에서 "12월 22일 이후 화요일"처럼 날짜와 요일이 함께 오면 그 날짜 이후 첫 그 요일.
+    """
+    if spec is None:
+        return None
+    if spec.month and spec.day:
+        d = _safe_date(today, spec.month, spec.day)
+        if d is not None and align_weekday and spec.weekday is not None:
+            d += timedelta(days=(spec.weekday - d.weekday()) % 7)
+        return d
+    if spec.month:
+        # "1월 한 달 동안 매주 화요일"처럼 달만 말했으면 그 달 1일(이번 달이면 오늘)부터, 요일이 있으면 그 요일 첫날
+        first = _safe_date(today, spec.month, 1)
+        if first is None:
+            return None
+        d = max(first, today)
+        if spec.weekday is not None:
+            d += timedelta(days=(spec.weekday - d.weekday()) % 7)
+        return d
+    if spec.days_from_today is not None:
+        return today + timedelta(days=spec.days_from_today)
+    monday = today - timedelta(days=today.weekday())
+    if spec.weekday is not None and 0 <= spec.weekday <= 6:
+        if spec.week_offset is None:
+            return today + timedelta(days=(spec.weekday - today.weekday()) % 7)  # 다가오는 그 요일
+        return monday + timedelta(weeks=spec.week_offset, days=spec.weekday)
+    if spec.week_offset is not None:
+        return max(monday + timedelta(weeks=spec.week_offset), today)  # "다다음 주부터": 그 주 월요일(지났으면 오늘)
+    return None
 
 
 def find_date(text: str, today: date) -> date | None:

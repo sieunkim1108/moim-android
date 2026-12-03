@@ -9,6 +9,7 @@ import com.moim.app.core.model.Visibility
 import com.moim.app.core.reminder.ChatReminderStore
 import com.moim.app.feature.chat.domain.model.ScheduleChange
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
+import com.moim.app.feature.chat.domain.model.ScheduleReminderDays
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -85,6 +86,18 @@ class SyncChatRemindersUseCase @Inject constructor(
             newTitle = change.updated?.title,
             newEventDate = change.updated?.startAt?.toLocalDate(),
         )
+    }
+}
+
+/** 눈송이의 "며칠 전에 알려줄까?"를 받아들였을 때: 그 일정의 알림 칩에 날을 더한다 (원래 고른 알림은 그대로) */
+class AddScheduleRemindersUseCase @Inject constructor(
+    private val scheduleRepository: ScheduleRepository,
+) {
+    suspend operator fun invoke(request: ScheduleReminderDays): Result<Unit> {
+        val current = scheduleRepository.observeSchedules().first().firstOrNull { it.id == request.scheduleId }
+            ?: return Result.failure(NoSuchElementException("이미 없어진 일정이에요"))
+        val days = (current.reminderDaysBefore + request.daysBefore).distinct().sortedDescending()
+        return scheduleRepository.updateSchedule(current.copy(reminderDaysBefore = days)).map { }
     }
 }
 

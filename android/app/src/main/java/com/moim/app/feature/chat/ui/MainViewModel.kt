@@ -1,5 +1,6 @@
 package com.moim.app.feature.chat.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.moim.app.core.data.ScheduleRepository
@@ -13,6 +14,7 @@ import com.moim.app.feature.chat.domain.model.BotTurn
 import com.moim.app.feature.chat.domain.model.CardStatus
 import com.moim.app.feature.chat.domain.model.ChatMessage
 import com.moim.app.feature.chat.domain.model.PendingQuestion
+import com.moim.app.feature.chat.domain.usecase.AddScheduleRemindersUseCase
 import com.moim.app.feature.chat.domain.usecase.ApplyScheduleChangesUseCase
 import com.moim.app.feature.chat.domain.usecase.RegisterDraftsUseCase
 import com.moim.app.feature.chat.domain.usecase.SaveChatReminderUseCase
@@ -50,6 +52,7 @@ class MainViewModel @Inject constructor(
     private val chatBot: ChatBotRepository,
     private val registerDrafts: RegisterDraftsUseCase,
     private val saveChatReminder: SaveChatReminderUseCase,
+    private val addScheduleReminders: AddScheduleRemindersUseCase,
     private val applyChanges: ApplyScheduleChangesUseCase,
     private val syncChatReminders: SyncChatRemindersUseCase,
     scheduleRepository: ScheduleRepository,
@@ -118,11 +121,30 @@ class MainViewModel @Inject constructor(
                     updateCard(cardId, CardStatus.REGISTERED)
                     runBotTurn { chatBot.onSchedulesRegistered(card.drafts, context()) }
                 }
-                .onFailure {
+                .onFailure { e ->
+                    Log.w(TAG, "일정 등록 실패 (${card.drafts.size}개)", e) // Logcat에서 "moim"으로 검색하면 원인이 보인다
                     updateCard(cardId, CardStatus.PENDING)
                     _uiState.update { it.copy(showRegisterError = true) }
                 }
         }
+    }
+
+    /** 카드의 [1시간][2시간]… 칩: 아직 등록 전인 일정들의 끝나는 시각을 바꾼다 (마감 일정은 그대로) */
+    fun onCardDurationChange(cardId: String, minutes: Long) = _uiState.update { state ->
+        state.copy(
+            messages = state.messages.map { message ->
+                if (message !is ChatMessage.ScheduleCard || message.id != cardId || message.status != CardStatus.PENDING) {
+                    message
+                } else {
+                    message.copy(
+                        drafts = message.drafts.map { d ->
+                            val start = d.time
+                            if (d.isDeadline || start == null) d else d.copy(endTime = start.plusMinutes(minutes))
+                        },
+                    )
+                }
+            },
+        )
     }
 
     /** 확인 카드 [수정] */
@@ -176,6 +198,7 @@ class MainViewModel @Inject constructor(
         }
         pending = turn.pending
         turn.reminder?.let { runCatching { saveChatReminder(it) } }
+        turn.reminderDays?.let { addScheduleReminders(it) }
         turn.outputs.forEach { output ->
             val message = when (output) {
                 is BotOutput.Text -> ChatMessage.Bot(newId(), now(), output.text, output.quickReplies)
@@ -223,3 +246,5 @@ class MainViewModel @Inject constructor(
 
     private fun newId() = UUID.randomUUID().toString()
 }
+
+private const val TAG = "moim"

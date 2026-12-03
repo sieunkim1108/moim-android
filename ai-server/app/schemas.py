@@ -58,6 +58,9 @@ class Intent(str, Enum):
     QUERY = "query"        # 일정 조회
     UPDATE = "update"      # 일정 수정
     DELETE = "delete"      # 일정 삭제
+    REMIND = "remind"      # 이미 있는 일정에 알림 걸기
+    FREE_TIME = "free_time"  # 빈 시간 찾기
+    STUDY_PLAN = "study_plan"  # 시험·과제까지 공부(준비) 계획 짜기
     CHAT = "chat"          # 일반 대화
 
 
@@ -77,6 +80,18 @@ class ScheduleType(str, Enum):
     ETC = "etc"
 
 
+class DateSpec(Strict):
+    """
+    AI가 문장에서 알아들은 날짜를 칸으로 나눈 것. 실제 날짜 계산은 코드(dates.from_spec)가 한다.
+    예) "다다음 주 일요일" → week_offset=2, weekday=6 / "12월 22일" → month=12, day=22 / "모레" → days_from_today=2
+    """
+    month: int | None = Field(description="'12월 22일', '12/22'처럼 월을 말했으면 그 달(1~12). 아니면 null")
+    day: int | None = Field(description="그 날(1~31). 아니면 null")
+    days_from_today: int | None = Field(description="오늘=0, 내일=1, 모레=2, 글피=3, '5일 뒤'=5. 아니면 null")
+    week_offset: int | None = Field(description="이번 주=0, 다음 주=1, 다다음 주=2, '3주 뒤'=3. 주를 말하지 않았으면 null")
+    weekday: int | None = Field(description="월=0 화=1 수=2 목=3 금=4 토=5 일=6. 요일을 말하지 않았으면 null")
+
+
 class ExtractedSchedule(Strict):
     title: str = Field(description="일정 이름. 예: 데이터 분석 시험")
     type: ScheduleType
@@ -88,6 +103,14 @@ class ExtractedSchedule(Strict):
     all_day: bool
     is_deadline: bool = Field(description="과제 제출처럼 '~까지'인 일정이면 true")
     location: str | None
+    # 반복 일정 ("매주 화요일 7시 알바"). 기본값이 있어 기존 응답과도 맞는다
+    repeat_weekly: bool = Field(False, description="'매주', '매주 화요일'처럼 매주 반복하는 일정이면 true")
+    repeat_until_expression: str | None = Field(None, description="반복이 끝나는 날을 말한 원문. 예: 12월 말까지, 12/19까지. 없으면 null")
+    repeat_count: int | None = Field(None, description="'4번', '4주 동안'처럼 횟수를 말했으면 그 수. 없으면 null")
+    # 날짜를 칸으로 (있으면 코드가 이걸로 계산하고, 없을 때만 date_expression 글자를 다시 읽는다)
+    date_spec: DateSpec | None = Field(None, description="이 일정의 날짜를 칸으로 나눈 것. 반복이면 시작 기준과 요일")
+    repeat_until_spec: DateSpec | None = Field(None, description="반복이 끝나는 날을 칸으로. 말하지 않았으면 null")
+    existing_ref: int | None = Field(None, description="[내 일정]에 이미 있는 바로 그 일정 얘기면 그 번호. 새 일정이면 null")
 
 
 class Extraction(Strict):
@@ -140,6 +163,51 @@ class ScheduleChange(BaseModel):
     start_time: time | None
     end_time: time | None  # null이면 앱이 원래 길이를 유지한다
     location: str | None
+
+
+# ---------------- 알림 설정 (Sonnet) ----------------
+
+class RemindPlan(Strict):
+    reply: str = Field(description="눈송이 말투의 짧은 공감 한 문장. 알림을 '설정했다'고 말하지 마")
+    ref: int | None = Field(description="[내 일정] 목록의 번호. 맞는 일정이 없으면 null")
+    daily: bool = Field(description="'매일', '~부터 계속' 챙겨 달라는 말이면 true")
+    start_expression: str | None = Field(description="매일 알림을 시작할 날을 말한 원문. 예: 내일부터. 없으면 null")
+    start_spec: "DateSpec | None" = Field(None, description="매일 알림 시작일을 칸으로. 예: 내일부터 → days_from_today=1. 없으면 null")
+    days_before: list[int] = Field(description="'3일 전', '하루 전', '당일'=0 처럼 특정 날을 말했으면 그 일수들. daily면 빈 배열")
+
+
+class ReminderProposal(BaseModel):
+    """알림 제안. 사용자가 [좋아]를 눌러야 앱이 알림을 건다 (매일 알림 또는 며칠 전 알림 중 하나)"""
+    schedule_id: str
+    daily_from: date | None  # 이 날부터 일정 전날까지 매일
+    days_before: list[int]   # daily_from이 없을 때: 일정 며칠 전에 알릴지
+
+
+# ---------------- 빈 시간 찾기 · 공부 계획 (Sonnet + 코드 계산) ----------------
+
+class TimeOfDay(str, Enum):
+    ANY = "any"
+    MORNING = "morning"      # 9~12시
+    AFTERNOON = "afternoon"  # 12~18시
+    EVENING = "evening"      # 18~22시
+
+
+class FreeTimeQuery(Strict):
+    reply: str = Field(description="눈송이 말투의 짧은 한 문장. 빈 시간을 직접 말하지 마 (코드가 계산해서 붙인다)")
+    from_date: str | None = Field(description="찾을 기간 시작 YYYY-MM-DD. 말하지 않았으면 null")
+    to_date: str | None = Field(description="찾을 기간 끝 YYYY-MM-DD. 하루만 말했으면 시작과 같게. 말하지 않았으면 null")
+    time_of_day: TimeOfDay = Field(description="오전/오후/저녁을 말했으면 그 값, 아니면 any")
+    min_minutes: int | None = Field(description="'2시간 비는 때'처럼 필요한 길이(분). 없으면 null")
+
+
+class StudyPlanQuery(Strict):
+    reply: str = Field(description="눈송이 말투의 짧은 응원 한두 문장. 계획 시간을 직접 말하지 마 (코드가 계산한다)")
+    ref: int | None = Field(description="[내 일정] 목록에서 목표 시험·과제의 번호. 없으면 null")
+    sessions: int | None = Field(description="'3번', '3일'처럼 횟수를 말했으면 그 수. 없으면 null")
+    minutes: int | None = Field(description="'2시간씩'처럼 한 번 길이(분). 없으면 null")
+    time_of_day: TimeOfDay = Field(description="오전/오후/저녁을 말했으면 그 값, 아니면 any")
+    start_expression: str | None = Field(description="시작할 날을 말한 원문. 예: 내일부터. 없으면 null")
+    start_spec: "DateSpec | None" = Field(None, description="시작일을 칸으로. 예: 다음 주 월요일부터 → week_offset=1, weekday=0. 없으면 null")
 
 
 # ---------------- 시간표 이미지 (Sonnet 비전) ----------------
@@ -201,3 +269,7 @@ class CandidateReason(Strict):
 
 class MeetupExplanation(Strict):
     reasons: list[CandidateReason]
+
+
+RemindPlan.model_rebuild()
+StudyPlanQuery.model_rebuild()

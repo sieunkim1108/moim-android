@@ -84,6 +84,7 @@ fun MainRoute(
         onQuickReply = { viewModel.onQuickReply(it.text) },
         onRegisterCard = viewModel::onRegisterCard,
         onEditCard = viewModel::onEditCard,
+        onCardDurationChange = viewModel::onCardDurationChange,
         onRegisterErrorShown = viewModel::onRegisterErrorShown,
         onPhotoPicked = viewModel::onPhotoPicked,
         onApplyChangeCard = viewModel::onApplyChangeCard,
@@ -116,6 +117,7 @@ fun MainScreen(
     onCancelChangeCard: (String) -> Unit = {},
     onChangeErrorShown: () -> Unit = {},
     existingSchedules: List<Schedule> = emptyList(), // 겹침 경고용 내 일정
+    onCardDurationChange: (String, Long) -> Unit = { _, _ -> },
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val registerFailed = stringResource(R.string.main_register_failed)
@@ -236,6 +238,7 @@ fun MainScreen(
                             status = message.status,
                             onRegister = { onRegisterCard(message.id) },
                             onEdit = { onEditCard(message.id) },
+                            onDurationChange = { onCardDurationChange(message.id, it) },
                         )
                     }
 

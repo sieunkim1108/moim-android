@@ -21,6 +21,9 @@ from .schemas import (
     ChatTurn,
     EditPlan,
     Extraction,
+    FreeTimeQuery,
+    RemindPlan,
+    StudyPlanQuery,
     Intent,
     IntentResult,
     MeetupExplainRequest,
@@ -45,13 +48,22 @@ class LLMRefused(Exception):
 
 class LLM(Protocol):
     async def classify_intent(self, message: str, history: list[ChatTurn]) -> Intent: ...
-    async def extract(self, message: str, user: UserContext, history: list[ChatTurn]) -> Extraction: ...
+    async def extract(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule] | None = None
+    ) -> Extraction: ...
     def stream_chat(
         self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule] | None = None
     ) -> AsyncIterator[str]: ...
     async def plan_edit(
         self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule], delete: bool
     ) -> EditPlan: ...
+    async def plan_remind(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule]
+    ) -> RemindPlan: ...
+    async def parse_free_time(self, message: str, user: UserContext, history: list[ChatTurn]) -> FreeTimeQuery: ...
+    async def plan_study(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule]
+    ) -> StudyPlanQuery: ...
     async def read_timetable(self, image_base64: str, media_type: str) -> TimetableResult: ...
     async def meetup_intent(self, message: str, today: date) -> MeetupIntent: ...
     async def explain_meetup(self, req: MeetupExplainRequest) -> MeetupExplanation: ...
@@ -161,8 +173,12 @@ class ClaudeLLM:
         result = await self._parse_light(prompts.INTENT_SYSTEM, [{"role": "user", "content": content}], IntentResult)
         return result.intent
 
-    async def extract(self, message: str, user: UserContext, history: list[ChatTurn]) -> Extraction:
-        last = f"{_context_line(user)}\n\n[사용자 말]\n{message}"
+    async def extract(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule] | None = None
+    ) -> Extraction:
+        # 내 일정을 번호와 함께 준다: 이미 있는 일정 얘기면 AI가 existing_ref에 번호를 적는다
+        mine = f"\n{_numbered_lines(schedules)}" if schedules else ""
+        last = f"{_context_line(user)}{mine}\n\n[사용자 말]\n{message}"
         return await self._parse_main(prompts.EXTRACT_SYSTEM, _messages(history, last), Extraction)
 
     async def stream_chat(
@@ -186,6 +202,22 @@ class ClaudeLLM:
         kind = "삭제" if delete else "수정"
         last = f"{_context_line(user)}\n{_numbered_lines(schedules)}\n[요청 종류] {kind}\n\n[사용자 말]\n{message}"
         return await self._parse_main(prompts.EDIT_SYSTEM, _messages(history, last), EditPlan)
+
+    async def plan_remind(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule]
+    ) -> RemindPlan:
+        last = f"{_context_line(user)}\n{_numbered_lines(schedules)}\n\n[사용자 말]\n{message}"
+        return await self._parse_main(prompts.REMIND_SYSTEM, _messages(history, last), RemindPlan)
+
+    async def parse_free_time(self, message: str, user: UserContext, history: list[ChatTurn]) -> FreeTimeQuery:
+        last = f"{_context_line(user)}\n\n[사용자 말]\n{message}"
+        return await self._parse_main(prompts.FREE_TIME_SYSTEM, _messages(history, last), FreeTimeQuery)
+
+    async def plan_study(
+        self, message: str, user: UserContext, history: list[ChatTurn], schedules: list[MySchedule]
+    ) -> StudyPlanQuery:
+        last = f"{_context_line(user)}\n{_numbered_lines(schedules)}\n\n[사용자 말]\n{message}"
+        return await self._parse_main(prompts.STUDY_PLAN_SYSTEM, _messages(history, last), StudyPlanQuery)
 
     async def read_timetable(self, image_base64: str, media_type: str) -> TimetableResult:
         messages = [{

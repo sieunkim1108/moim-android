@@ -40,7 +40,7 @@ object ScheduleExtractor {
         Keyword("만나", ScheduleType.APPOINTMENT),
         Keyword("데이트", ScheduleType.APPOINTMENT),
         Keyword("병원", ScheduleType.APPOINTMENT),
-        Keyword("알바", ScheduleType.APPOINTMENT),
+        Keyword("알바", ScheduleType.ETC), // 일하러 가는 일정은 약속이 아니라 기타
         Keyword("영화", ScheduleType.APPOINTMENT),
         Keyword("밥", ScheduleType.APPOINTMENT),
     )

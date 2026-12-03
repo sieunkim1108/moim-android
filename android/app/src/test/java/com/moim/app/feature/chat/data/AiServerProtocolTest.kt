@@ -99,4 +99,27 @@ class AiServerProtocolTest {
         val text = AiServerProtocol.toBotTurn(AiServerProtocol.parseSse(lines))!!.outputs.single() as BotOutput.Text
         assertEquals(listOf("11/9(월) 10:00 시험"), text.quickReplies.map { it.text })
     }
+
+    @Test
+    fun `매일 알림 제안은 묻는 말과 대답 기다리기`() {
+        val turn = cardTurn("""{"card_type": "reminder", "schedule_id": "a", "daily_from": "2026-11-05", "days_before": []}""")
+        val question = turn.outputs[1] as com.moim.app.feature.chat.domain.model.BotOutput.Text
+        assertEquals("11/5(목)부터 11/8(일)까지 매일 오전 9시에 '시험' 챙겨줄까?", question.text)
+        val offer = turn.pending as com.moim.app.feature.chat.domain.model.PendingQuestion.ReminderOffer
+        assertEquals(LocalDate.of(2026, 11, 5), offer.remindDate)
+        assertTrue(offer.daysBefore.isEmpty())
+    }
+
+    @Test
+    fun `며칠 전 알림 제안과 모르는 일정`() {
+        val turn = cardTurn("""{"card_type": "reminder", "schedule_id": "a", "daily_from": null, "days_before": [1, 3]}""")
+        assertEquals("'시험' 3일 전·하루 전에 알려줄까?", (turn.outputs[1] as BotOutput.Text).text)
+        val offer = turn.pending as com.moim.app.feature.chat.domain.model.PendingQuestion.ReminderOffer
+        assertEquals("a", offer.scheduleId)
+        assertEquals(listOf(1, 3), offer.daysBefore)
+        // 내 일정에 없는 id면 묻지 않는다 (공감 문장만)
+        val ghost = cardTurn("""{"card_type": "reminder", "schedule_id": "ghost", "days_before": [1]}""")
+        assertEquals(1, ghost.outputs.size)
+        assertNull(ghost.pending)
+    }
 }

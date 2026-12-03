@@ -12,7 +12,9 @@ import com.moim.app.feature.chat.domain.model.BotTurn
 import com.moim.app.feature.chat.domain.model.PendingQuestion
 import com.moim.app.feature.chat.domain.model.QuickReply
 import com.moim.app.feature.chat.domain.model.ScheduleChange
+import com.moim.app.feature.chat.domain.ReminderOffers
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
+import com.moim.app.feature.chat.domain.model.ScheduleReminderDays
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -96,32 +98,25 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
         val planningType = context.user?.planningType ?: PlanningType.THREE_DAY
         val prefs = context.user?.notificationPrefs ?: planningType.defaultPrefs
 
-        // 가장 가까운 시험 → 과제 → 그 외 순으로 알림을 제안
-        val target = drafts.filter { it.date != null }.sortedWith(
+        // 매일 준비 알림은 시험·과제에만 제안한다 (약속에 3일 내내 울리면 이상하다. 약속은 일정 알림 칩으로 충분)
+        val target = drafts.filter { it.date != null && typePriority(it.type) < 2 }.sortedWith(
             compareBy<ScheduleDraft> { typePriority(it.type) }.thenBy { it.date },
-        ).firstOrNull() ?: return BotTurn(listOf(BotOutput.Text("캘린더에 넣어뒀어! 💙")))
+        ).firstOrNull() ?: return BotTurn(
+            listOf(BotOutput.Text(if (drafts.size > 1) "캘린더에 다 넣어뒀어! 💙" else "캘린더에 넣어뒀어! 즐거운 시간 보내 💙")),
+        )
 
         val eventDate = requireNotNull(target.date)
-        val daysBefore = when (target.type) {
-            ScheduleType.EXAM -> prefs.examDaysBefore
-            ScheduleType.ASSIGNMENT -> prefs.assignmentDaysBefore
-            else -> prefs.appointmentDaysBefore
-        }
+        val daysBefore = if (target.type == ScheduleType.EXAM) prefs.examDaysBefore else prefs.assignmentDaysBefore
         val remindDate = eventDate.minusDays(daysBefore.toLong())
         if (!remindDate.isAfter(today)) {
-            // "준비하자"는 시험·과제에만 어울린다. 약속(카공, 밥 약속)에 붙으면 어색해서 나눈다
-            val text = if (target.type == ScheduleType.EXAM || target.type == ScheduleType.ASSIGNMENT) {
-                "캘린더에 넣어뒀어! 얼마 안 남았으니까 오늘부터 같이 준비하자 💙"
-            } else {
-                "캘린더에 넣어뒀어! 즐거운 시간 보내 💙"
-            }
-            return BotTurn(listOf(BotOutput.Text(text)))
+            return BotTurn(listOf(BotOutput.Text("캘린더에 넣어뒀어! 얼마 안 남았으니까 오늘부터 같이 준비하자 💙")))
         }
 
         val what = if (target.type == ScheduleType.EXAM) "공부" else "준비"
         val question = when (planningType) {
-            PlanningType.EARLY -> "평소에 일주일 전부터 미리 준비하는 편이지? ${md(remindDate)}부터 $what 알림 보내줄까?"
-            PlanningType.THREE_DAY -> "평소에 ${typeWord(target.type)} 3일 전부터 ${what}하는 편이지? ${md(remindDate)}부터 $what 알림 보내줄까?"
+            // 문장의 "며칠 전"과 날짜가 어긋나지 않게 둘 다 실제 알림 설정(daysBefore)에서 가져온다
+            PlanningType.EARLY -> "평소에 미리미리 준비하는 편이지? ${daysBefore}일 전인 ${md(remindDate)}부터 매일 $what 알림 보내줄까?"
+            PlanningType.THREE_DAY -> "평소에 ${typeWord(target.type)} ${daysBefore}일 전부터 ${what}하는 편이지? ${md(remindDate)}부터 매일 $what 알림 보내줄까?"
             PlanningType.CRAMMING -> "하루 전에 확 집중하는 스타일이지? ${md(remindDate)}에 알림 보내줄까?"
             PlanningType.PLANNER -> "네가 정한 대로 ${daysBefore}일 전인 ${md(remindDate)}에 알림 보내줄까?"
         }
@@ -221,14 +216,26 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
     private fun answerReminderOffer(offer: PendingQuestion.ReminderOffer, userText: String): BotTurn? {
         val title = offer.title.ifBlank { "일정" }
         val dayBefore = offer.eventDate.minusDays(1)
+        val no = userText.contains("괜찮") || userText.contains("아니") || userText.contains("됐")
+        val yes = userText.contains("좋아") || userText.contains("응") || userText.contains("그래")
+        // "며칠 전" 알림 제안(AI 서버): 받아들이면 그 일정의 알림 칩에 더한다
+        if (offer.daysBefore.isNotEmpty() && offer.scheduleId != null) {
+            return when {
+                no -> BotTurn(listOf(BotOutput.Text("알겠어! 필요하면 언제든 말해줘 💙")))
+                yes -> BotTurn(
+                    listOf(BotOutput.Text(ReminderOffers.accepted(offer.eventDate, null, offer.daysBefore))),
+                    reminderDays = ScheduleReminderDays(offer.scheduleId, offer.daysBefore),
+                )
+                else -> null
+            }
+        }
         return when {
             userText.contains("하루") -> BotTurn(
                 listOf(BotOutput.Text("알겠어! ${md(dayBefore)} 오전 9시에만 알려줄게 💙")),
                 reminder = ChatReminder(title = title, eventDate = offer.eventDate, from = dayBefore),
             )
-            userText.contains("괜찮") || userText.contains("아니") || userText.contains("됐") ->
-                BotTurn(listOf(BotOutput.Text("알겠어! 필요하면 언제든 말해줘 💙")))
-            userText.contains("좋아") || userText.contains("응") || userText.contains("그래") -> BotTurn(
+            no -> BotTurn(listOf(BotOutput.Text("알겠어! 필요하면 언제든 말해줘 💙")))
+            yes -> BotTurn(
                 listOf(BotOutput.Text("좋아! ${md(offer.remindDate)}부터 매일 오전 9시에 챙겨줄게 💙")),
                 reminder = ChatReminder(title = title, eventDate = offer.eventDate, from = offer.remindDate),
             )
