@@ -147,6 +147,8 @@ class DmRoomViewModel @Inject constructor(
         combine(members, period) { m, p -> m to p }
             .onEach { (m, p) ->
                 val (range, timeOfDay) = p
+                // 새로 계산하는 동안 예전 추천(예: "다음 주" 결과)이 남아 보이지 않게 먼저 '계산 중'으로 비운다
+                local.update { it.copy(suggestions = null) }
                 val result = recommend(m, period = range, timeOfDay = timeOfDay ?: RecommendMeetupUseCase.DEFAULT_TIME_OF_DAY)
                 local.update { it.copy(suggestions = result, selectedSuggestion = 0) }
             }

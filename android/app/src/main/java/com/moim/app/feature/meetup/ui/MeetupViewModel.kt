@@ -105,9 +105,20 @@ class MeetupViewModel @Inject constructor(
     clock: Clock,
 ) : ViewModel() {
 
-    private val roomId = savedStateHandle.toRoute<MoimRoute.Meetup>().roomId
+    private val route = savedStateHandle.toRoute<MoimRoute.Meetup>()
+    private val roomId = route.roomId
     private val today = LocalDate.now(clock)
-    private val local = MutableStateFlow(MeetupLocal(YearMonth.from(today), today))
+
+    /** 채팅방 카드에서 날짜를 넘겨받았으면 그날을 고른 상태로 시작 (그날 안에서 추천) */
+    private val startDate: LocalDate? = route.date
+        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        ?.takeIf { !it.isBefore(today) }
+
+    private val local = MutableStateFlow(
+        startDate?.let {
+            MeetupLocal(YearMonth.from(it), it, dateChosenByUser = true, recommendDate = it)
+        } ?: MeetupLocal(YearMonth.from(today), today),
+    )
     private val members = observeMembers(roomId).distinctUntilChanged()
 
     val uiState: StateFlow<MeetupUiState> = combine(observeRoom(roomId), members, local) { room, m, l ->

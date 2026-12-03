@@ -222,6 +222,7 @@
     <string name="calendar_edit">수정</string>
     <string name="calendar_edit_done">완료</string>
     <string name="calendar_reminder">%1$d일 전 알림 (%2$s 시작)</string>
+    <string name="calendar_reminder_list">%1$s 알림</string>
     <string name="calendar_hidden_title">%1$s님의 일정입니다</string>
     <string name="calendar_hidden_detail">비공개 일정이라 내용은 보이지 않아요</string>
     <string name="calendar_friend_empty">%1$s님은 이 날 일정이 없어요</string>

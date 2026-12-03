@@ -111,7 +111,7 @@ private val DateChipFormat = DateTimeFormatter.ofPattern("yyyy년 M월 d일 EEEE
 @Composable
 fun DmRoomRoute(
     onBack: () -> Unit,
-    onMeetupClick: (String) -> Unit,
+    onMeetupClick: (roomId: String, date: LocalDate?) -> Unit,
     onProfileClick: () -> Unit,
     onCalendarClick: () -> Unit = {},
     viewModel: DmRoomViewModel = hiltViewModel(),
@@ -120,7 +120,8 @@ fun DmRoomRoute(
     DmRoomScreen(
         uiState = uiState,
         onBack = onBack,
-        onMeetupClick = { onMeetupClick(viewModel.roomId) },
+        onMeetupClick = { onMeetupClick(viewModel.roomId, null) },
+        onViewMeetupDay = { date -> onMeetupClick(viewModel.roomId, date) },
         onProfileClick = onProfileClick,
         onCalendarClick = onCalendarClick,
         onInputChange = viewModel::onInputChange,
@@ -157,6 +158,7 @@ fun DmRoomScreen(
     onToggleVote: (MeetupVote, VoteOption) -> Unit = { _, _ -> },
     onConfirmVote: (MeetupVote) -> Unit = {},
     onCancelVote: (MeetupVote) -> Unit = {},
+    onViewMeetupDay: (LocalDate?) -> Unit = { onMeetupClick() },
     onMessageShown: () -> Unit = {},
     onRename: (String) -> Unit = {},
     onPhotoPicked: (String) -> Unit = {},
@@ -412,7 +414,8 @@ fun DmRoomScreen(
                                 selectedIndex = uiState.selectedSuggestion,
                                 onSelect = onSuggestionSelect,
                                 onMakeVote = onMakeVote, // 지금 추천된 후보들로 투표 열기
-                                onViewCalendar = onMeetupClick,
+                                // 고른 후보의 날짜로 모임 화면을 연다 (예: 12/14 후보 → 12/14가 선택된 상태)
+                                onViewCalendar = { onViewMeetupDay(uiState.suggestions?.getOrNull(uiState.selectedSuggestion)?.candidate?.date) },
                                 modifier = Modifier.padding(start = 44.dp),
                             )
                         }
@@ -425,7 +428,7 @@ fun DmRoomScreen(
                                 selectedIndex = 0,
                                 onSelect = {},
                                 onMakeVote = onCreateProposedMeetup, // 이 시간으로 모임 만들기 (멤버 전원 캘린더)
-                                onViewCalendar = onMeetupClick, // 다른 시간은 모임 화면에서
+                                onViewCalendar = { onViewMeetupDay(uiState.proposal?.candidate?.date) }, // 그날의 다른 시간은 모임 화면에서
                                 title = stringResource(R.string.room_proposal_title),
                                 primaryLabel = stringResource(
                                     if (uiState.meetupCreated) R.string.room_proposal_created else R.string.room_proposal_create,
