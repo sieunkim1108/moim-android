@@ -47,3 +47,29 @@ def test_times():
     assert dates.find_time("정오") == time(12, 0)
     assert dates.find_time("14:00") == time(14, 0)
     assert dates.find_time("3시간 공부") is None
+
+
+def test_week_qualifier_with_particle():
+    from datetime import date
+    from app.dates import find_date
+    today = date(2026, 12, 4)  # 금요일
+    assert find_date("다다음주부터 일요일", today) == date(2026, 12, 20)
+    assert find_date("다음 주에 화요일", today) == date(2026, 12, 8)
+
+
+def test_from_spec():
+    from datetime import date
+    from app.dates import from_spec
+    from app.schemas import DateSpec
+    today = date(2026, 12, 4)  # 금요일
+
+    def spec(**kw):
+        base = dict(month=None, day=None, days_from_today=None, week_offset=None, weekday=None)
+        return DateSpec(**{**base, **kw})
+
+    assert from_spec(spec(days_from_today=2), today) == date(2026, 12, 6)
+    assert from_spec(spec(weekday=4), today) == date(2026, 12, 4)  # 그냥 "금요일" = 오늘 포함 다가오는
+    assert from_spec(spec(week_offset=1, weekday=0), today) == date(2026, 12, 7)
+    assert from_spec(spec(month=1, day=16), today) == date(2027, 1, 16)  # 지난 달이면 내년
+    assert from_spec(spec(week_offset=0), today) == today  # 이번 주 월요일은 지났으니 오늘
+    assert from_spec(spec(), today) is None

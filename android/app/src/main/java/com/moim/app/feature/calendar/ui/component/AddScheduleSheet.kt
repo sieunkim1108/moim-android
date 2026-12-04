@@ -61,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moim.app.R
+import com.moim.app.ui.component.OverlapWarning
+import com.moim.app.core.model.Schedule
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.core.model.ShareGroup
 import com.moim.app.core.model.Visibility
@@ -124,6 +126,7 @@ fun AddScheduleSheetContent(
     actions: AddScheduleActions,
     modifier: Modifier = Modifier,
     groups: List<ShareGroup> = emptyList(),
+    conflicts: List<Schedule> = emptyList(), // 고른 시간과 겹치는 내 일정 → 경고만, 저장은 막지 않음
 ) {
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
@@ -246,6 +249,8 @@ fun AddScheduleSheetContent(
                     }
                 }
             }
+            // 고른 시간이 다른 일정과 겹치면 바로 알려준다 (저장은 그대로 가능)
+            OverlapWarning(conflicts)
             InfoRow(
                 icon = { Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = Navy) },
                 label = stringResource(R.string.add_location_label),

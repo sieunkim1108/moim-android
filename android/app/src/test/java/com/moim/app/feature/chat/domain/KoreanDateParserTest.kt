@@ -107,6 +107,9 @@ class KoreanDateParserTest {
         assertEquals(LocalDate.of(2026, 11, 16)..LocalDate.of(2026, 11, 22), week("다다음 주"))
         assertEquals(LocalDate.of(2026, 11, 7)..LocalDate.of(2026, 11, 8), week("이번 주말에 놀자"))
         assertEquals(LocalDate.of(2026, 11, 14)..LocalDate.of(2026, 11, 15), week("다음 주말"))
+        assertEquals(LocalDate.of(2026, 11, 7)..LocalDate.of(2026, 11, 8), week("주말에 보자")) // "주말"만 = 이번 주말
+        // 다른 주 표현이 같이 있어도 "주말"을 먼저 본다
+        assertEquals(LocalDate.of(2026, 11, 7)..LocalDate.of(2026, 11, 8), week("다음주는 시험기간이라 안될 것 같은데 주말에 돼?"))
         assertEquals(LocalDate.of(2026, 11, 16)..LocalDate.of(2026, 11, 22), week("2주 뒤에 만나자"))
         assertNull(week("다음 주 월요일에 보자")) // 요일까지 말하면 하루
         assertNull(week("내일 보자"))

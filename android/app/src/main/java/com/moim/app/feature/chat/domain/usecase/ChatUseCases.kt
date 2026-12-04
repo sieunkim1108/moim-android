@@ -9,6 +9,7 @@ import com.moim.app.core.model.Visibility
 import com.moim.app.core.reminder.ChatReminderStore
 import com.moim.app.feature.chat.domain.model.ScheduleChange
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
+import com.moim.app.feature.chat.domain.model.ScheduleReminderDays
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -26,13 +27,7 @@ class RegisterDraftsUseCase @Inject constructor(
     }
 
     private fun ScheduleDraft.toSchedule(visibility: Visibility): Schedule {
-        val start = requireNotNull(date).atTime(requireNotNull(time))
-        // 마감 일정은 시작=끝, 나머지는 기본 1시간 (수업은 75분)
-        val end = when {
-            isDeadline -> start
-            type == ScheduleType.CLASS -> start.plusMinutes(75)
-            else -> start.plusHours(1)
-        }
+        val (start, end) = requireNotNull(timeRange()) // 겹침 경고와 같은 계산을 쓰려고 한 곳에 모아 둠
         return Schedule(
             id = id,
             title = title,
@@ -42,6 +37,7 @@ class RegisterDraftsUseCase @Inject constructor(
             isDeadline = isDeadline,
             visibility = visibility,
             source = ScheduleSource.CHAT,
+            location = location,
         )
     }
 }
@@ -90,6 +86,18 @@ class SyncChatRemindersUseCase @Inject constructor(
             newTitle = change.updated?.title,
             newEventDate = change.updated?.startAt?.toLocalDate(),
         )
+    }
+}
+
+/** 눈송이의 "며칠 전에 알려줄까?"를 받아들였을 때: 그 일정의 알림 칩에 날을 더한다 (원래 고른 알림은 그대로) */
+class AddScheduleRemindersUseCase @Inject constructor(
+    private val scheduleRepository: ScheduleRepository,
+) {
+    suspend operator fun invoke(request: ScheduleReminderDays): Result<Unit> {
+        val current = scheduleRepository.observeSchedules().first().firstOrNull { it.id == request.scheduleId }
+            ?: return Result.failure(NoSuchElementException("이미 없어진 일정이에요"))
+        val days = (current.reminderDaysBefore + request.daysBefore).distinct().sortedDescending()
+        return scheduleRepository.updateSchedule(current.copy(reminderDaysBefore = days)).map { }
     }
 }
 

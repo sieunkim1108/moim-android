@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moim.app.R
+import com.moim.app.ui.component.OverlapWarning
 import com.moim.app.core.model.Schedule
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.feature.chat.domain.model.CardStatus
@@ -61,6 +62,7 @@ fun ScheduleChangeCard(
     onApply: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    conflicts: Map<String, List<Schedule>> = emptyMap(), // 원래 일정 id → 바뀐 시간과 겹치는 다른 일정
 ) {
     val isDelete = changes.all { it.isDelete }
     Surface(
@@ -73,7 +75,10 @@ fun ScheduleChangeCard(
             modifier = Modifier.padding(MoimDimens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(MoimDimens.SpaceSm),
         ) {
-            changes.forEach { ChangeItem(it) }
+            changes.forEach { change ->
+                ChangeItem(change)
+                if (status == CardStatus.PENDING) OverlapWarning(conflicts[change.original.id].orEmpty())
+            }
             HorizontalDivider(color = OutlineVariant, modifier = Modifier.padding(vertical = MoimDimens.SpaceXs))
             when (status) {
                 CardStatus.PENDING -> Row(horizontalArrangement = Arrangement.spacedBy(MoimDimens.SpaceSm)) {

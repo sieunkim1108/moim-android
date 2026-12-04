@@ -201,10 +201,13 @@ private fun LocationPill(place: String) {
 @Composable
 private fun Schedule.detailLine(isHidden: Boolean): Pair<ImageVector, String> {
     if (isHidden) return Icons.Outlined.Lock to stringResource(R.string.calendar_hidden_detail)
-    val maxDays = reminderDaysBefore.maxOrNull()
-    if (maxDays != null) {
-        val start = startAt.toLocalDate().minusDays(maxDays.toLong()).format(ShortDate)
-        return Icons.Outlined.NotificationsActive to stringResource(R.string.calendar_reminder, maxDays, start)
+    // 알림: "1일 전·당일 알림" (0일 전 → 당일, 이른 것부터)
+    if (reminderDaysBefore.isNotEmpty()) {
+        val sameDay = stringResource(R.string.add_reminder_same_day)
+        val labels = reminderDaysBefore.distinct().sortedDescending().map { d ->
+            if (d == 0) sameDay else stringResource(R.string.add_reminder_days, d)
+        }
+        return Icons.Outlined.NotificationsActive to stringResource(R.string.calendar_reminder_list, labels.joinToString("·"))
     }
     return when (visibility) {
         Visibility.PUBLIC -> Icons.Outlined.Public to stringResource(R.string.visibility_public)

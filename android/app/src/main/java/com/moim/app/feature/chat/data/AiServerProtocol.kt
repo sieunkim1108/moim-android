@@ -2,9 +2,11 @@ package com.moim.app.feature.chat.data
 
 import com.moim.app.core.model.Schedule
 import com.moim.app.core.model.ScheduleType
+import com.moim.app.feature.chat.domain.ReminderOffers
 import com.moim.app.feature.chat.domain.ScheduleExtractor
 import com.moim.app.feature.chat.domain.model.BotOutput
 import com.moim.app.feature.chat.domain.model.BotTurn
+import com.moim.app.feature.chat.domain.model.PendingQuestion
 import com.moim.app.feature.chat.domain.model.QuickReply
 import com.moim.app.feature.chat.domain.model.ScheduleChange
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
@@ -71,8 +73,10 @@ internal data class CandidateBody(
     val type: String,
     val date: String,
     @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null, // 서버는 원래 보내고 있었는데 앱이 안 받아서 버려지고 있었다
     @SerialName("all_day") val allDay: Boolean = false,
     @SerialName("is_deadline") val isDeadline: Boolean = false,
+    val location: String? = null, // 이것도 서버는 보내는데 앱이 안 받고 있었다
 )
 
 /** 수정 카드 한 줄: 바뀐 뒤의 값 */
@@ -84,6 +88,14 @@ internal data class ChangeBody(
     @SerialName("start_time") val startTime: String? = null,
     @SerialName("end_time") val endTime: String? = null,
     val location: String? = null,
+)
+
+/** 알림 제안: 매일(daily_from부터 전날까지) 또는 며칠 전(days_before) 중 하나 */
+@Serializable
+internal data class ReminderBody(
+    @SerialName("schedule_id") val scheduleId: String,
+    @SerialName("daily_from") val dailyFrom: String? = null,
+    @SerialName("days_before") val daysBefore: List<Int> = emptyList(),
 )
 
 /** SSE 이벤트 하나 */
@@ -131,6 +143,7 @@ internal object AiServerProtocol {
         if (events.any { it.name == "error" }) return null
         val outputs = mutableListOf<BotOutput>()
         val streamed = StringBuilder()
+        var pending: PendingQuestion? = null
         for (event in events) {
             when (event.name) {
                 "delta" -> streamed.append(event.text())
@@ -141,7 +154,13 @@ internal object AiServerProtocol {
                     event.data["options"]?.let { json.decodeFromJsonElement<List<String>>(it) }?.map { QuickReply(it) }
                         ?: listOf(QuickReply("오전 10시"), QuickReply("오후 2시"), QuickReply("오후 7시")),
                 )
-                "card" -> {
+                "card" -> if (event.data["card_type"]?.jsonPrimitive?.content == "reminder") {
+                    // 알림 제안: 앱이 "~ 챙겨줄까?"라고 묻고, [좋아]를 누르면 FakeChatBotRepository가 알림을 건다
+                    reminderOffer(event, schedules)?.let { (text, offer) ->
+                        outputs += BotOutput.Text(text, listOf(QuickReply("좋아! ⏰", "좋아!"), QuickReply("괜찮아")))
+                        pending = offer
+                    }
+                } else {
                     val changes = changesOf(event, schedules)
                     if (changes.isNotEmpty()) outputs += BotOutput.ChangeCard(changes)
                     val drafts = event.data["schedules"]?.let {
@@ -152,7 +171,25 @@ internal object AiServerProtocol {
             }
         }
         if (streamed.isNotBlank()) outputs.add(0, BotOutput.Text(streamed.toString().trim()))
-        return if (outputs.isEmpty()) null else BotTurn(outputs)
+        return if (outputs.isEmpty()) null else BotTurn(outputs, pending = pending)
+    }
+
+    /** 알림 제안 → 물어볼 말 + 대답을 기다릴 질문. 모르는 일정이거나 값이 이상하면 null */
+    private fun reminderOffer(event: SseEvent, schedules: List<Schedule>): Pair<String, PendingQuestion.ReminderOffer>? {
+        val body = runCatching { json.decodeFromJsonElement<ReminderBody>(event.data) }.getOrNull() ?: return null
+        val schedule = schedules.firstOrNull { it.id == body.scheduleId } ?: return null
+        val eventDate = schedule.startAt.toLocalDate()
+        val dailyFrom = body.dailyFrom?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val days = body.daysBefore.filter { it in 0..30 }.distinct()
+        if (dailyFrom == null && days.isEmpty()) return null
+        val offer = PendingQuestion.ReminderOffer(
+            remindDate = dailyFrom ?: eventDate,
+            eventDate = eventDate,
+            title = schedule.title,
+            scheduleId = schedule.id,
+            daysBefore = if (dailyFrom == null) days else emptyList(),
+        )
+        return ReminderOffers.question(schedule.title, eventDate, dailyFrom, offer.daysBefore) to offer
     }
 
     /** 수정·삭제 카드. 하나라도 이상하면(모르는 id, 잘못된 날짜) 카드를 만들지 않는다 */
@@ -206,5 +243,7 @@ internal object AiServerProtocol {
                 else -> null
             },
         isDeadline = isDeadline,
+        endTime = endTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() }?.takeIf { !isDeadline },
+        location = location?.trim()?.takeIf { it.isNotEmpty() },
     )
 }

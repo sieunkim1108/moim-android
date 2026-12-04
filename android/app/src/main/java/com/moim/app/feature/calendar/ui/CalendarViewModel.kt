@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.moim.app.core.model.Friend
 import com.moim.app.core.model.ReminderChoices
 import com.moim.app.core.model.Schedule
+import com.moim.app.core.model.ScheduleOverlap
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.core.model.ShareGroup
 import com.moim.app.core.model.Visibility
@@ -76,6 +77,15 @@ data class CalendarUiState(
     val message: CalendarMessage? = null,
 ) {
     val selectedSchedules: List<Schedule> get() = schedulesByDate[selectedDate].orEmpty()
+
+    /** 바텀시트에서 고른 시간과 겹치는 내 일정 (과제 마감은 시간을 차지하지 않아 검사 안 함) */
+    val formConflicts: List<Schedule>
+        get() {
+            val f = form ?: return emptyList()
+            if (selectedFriendId != null || !f.hasDuration) return emptyList()
+            val start = f.date.atTime(f.time)
+            return ScheduleOverlap.find(start, start.plusMinutes(f.durationMinutes), schedulesByDate.values.flatten(), excludeId = f.editing?.id)
+        }
     val selectedFriend: Friend? get() = friends.firstOrNull { it.id == selectedFriendId }
     val isMyCalendar: Boolean get() = selectedFriendId == null
 }

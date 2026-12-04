@@ -28,5 +28,6 @@ sealed interface MoimRoute {
     // 단체 DM / 모임
     @Serializable data class DmRoom(val roomId: String) : MoimRoute
     @Serializable data object NewGroupRoom : MoimRoute
-    @Serializable data class Meetup(val roomId: String) : MoimRoute
+    /** [date]: 처음 보여 줄 날 (yyyy-MM-dd). 채팅방 추천 카드의 [캘린더로 보기]에서 고른 후보의 날짜. 없으면 2주 전체 추천 */
+    @Serializable data class Meetup(val roomId: String, val date: String? = null) : MoimRoute
 }

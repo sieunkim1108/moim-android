@@ -64,8 +64,9 @@ fun MoimAppTopBar(
                         tint = Navy,
                     )
                 }
-            } else {
-                IconButton(onClick = { onCalendarClick?.invoke() }) {
+            } else if (onCalendarClick != null) {
+                // 캘린더 버튼은 다른 화면에서 캘린더로 갈 때만. 캘린더 화면 자신(onCalendarClick = null)에서는 숨긴다
+                IconButton(onClick = onCalendarClick) {
                     Icon(
                         imageVector = Icons.Outlined.CalendarMonth,
                         contentDescription = stringResource(R.string.main_open_calendar),

@@ -270,12 +270,12 @@ fun CalendarScreen(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = White,
         ) {
-            AddScheduleSheetContent(form = uiState.form, actions = addActions, groups = uiState.shareGroups)
+            AddScheduleSheetContent(form = uiState.form, actions = addActions, groups = uiState.shareGroups, conflicts = uiState.formConflicts)
         }
     }
 }
 
-/** [오늘]   [< 2026년 11월 >] (오른쪽은 빈칸: 가운데 정렬용) */
+/** [< 2026년 11월 >] 가운데 정렬 */
 @Composable
 private fun MonthBar(
     month: YearMonth,
@@ -289,10 +289,7 @@ private fun MonthBar(
             .padding(horizontal = MoimDimens.ScreenPadding, vertical = MoimDimens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 오늘로 이동: 다른 달을 보다가 한 번에 오늘 날짜로
-        CircleIconButton(onClick = onTodayClick) {
-            Icon(Icons.Outlined.Today, contentDescription = stringResource(R.string.calendar_today), tint = Navy)
-        }
+        // [오늘] 버튼은 뺐다 (월 표시만 가운데에)
         Spacer(Modifier.weight(1f))
         Row(
             modifier = Modifier
@@ -325,8 +322,6 @@ private fun MonthBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        // 기능 없던 설정 버튼은 지웠다. 왼쪽 [오늘] 버튼과 같은 크기의 빈칸을 둬서 월 표시가 가운데에 오게 한다
-        Spacer(Modifier.size(44.dp))
     }
 }
 

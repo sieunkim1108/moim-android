@@ -5,6 +5,9 @@ from app.schemas import (
     CandidateReason,
     EditPlan,
     Extraction,
+    FreeTimeQuery,
+    RemindPlan,
+    StudyPlanQuery,
     Intent,
     MeetupExplanation,
     MeetupIntent,
@@ -14,19 +17,39 @@ from app.schemas import (
 
 
 class FakeLLM:
-    def __init__(self, intent: Intent = Intent.CHAT, extraction: Extraction | None = None, plan: EditPlan | None = None):
+    def __init__(
+        self,
+        intent: Intent = Intent.CHAT,
+        extraction: Extraction | None = None,
+        plan: EditPlan | None = None,
+        remind: RemindPlan | None = None,
+        free: FreeTimeQuery | None = None,
+        study: StudyPlanQuery | None = None,
+    ):
         self.plan = plan
+        self.remind = remind
+        self.free = free
+        self.study = study
         self.intent = intent
         self.extraction = extraction or Extraction(empathy="", schedules=[])
 
     async def classify_intent(self, message, history):
         return self.intent
 
-    async def extract(self, message, user, history):
+    async def extract(self, message, user, history, schedules=None):
         return self.extraction
 
     async def plan_edit(self, message, user, history, schedules, delete):
         return self.plan
+
+    async def plan_remind(self, message, user, history, schedules):
+        return self.remind
+
+    async def parse_free_time(self, message, user, history):
+        return self.free
+
+    async def plan_study(self, message, user, history, schedules):
+        return self.study
 
     async def stream_chat(self, message, user, history, schedules=None):
         for piece in ["안녕", "! 오늘도 ", "화이팅 💙"]:

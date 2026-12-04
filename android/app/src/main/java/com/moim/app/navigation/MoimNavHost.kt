@@ -159,7 +159,7 @@ fun MoimNavHost(
             // roomId는 DmRoomViewModel이 SavedStateHandle에서 읽는다
             DmRoomRoute(
                 onBack = { navController.popBackStack() },
-                onMeetupClick = { roomId -> navController.navigate(MoimRoute.Meetup(roomId)) },
+                onMeetupClick = { roomId, date -> navController.navigate(MoimRoute.Meetup(roomId, date?.toString())) },
                 onProfileClick = { navController.navigate(MoimRoute.Profile) },
                 onCalendarClick = { navController.navigate(MoimRoute.Calendar) { launchSingleTop = true } },
             )

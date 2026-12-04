@@ -65,4 +65,19 @@ class MeetupTimeParserTest {
         val ai = MeetupIntentResult(periodStart = now.toLocalDate(), periodEnd = LocalDate.of(2026, 12, 17))
         assertEquals(LocalDate.of(2026, 12, 14)..LocalDate.of(2026, 12, 20), parse("2주 뒤에 만나자", ai).period)
     }
+
+    @Test
+    fun aiWinsWhenCodePicksTheWrongPeriod() {
+        // 코드는 "다음 주"라는 글자만 보지만, AI는 "다음 주는 말고"를 이해한다 → 안 겹치면 AI
+        val ai = MeetupIntentResult(periodStart = LocalDate.of(2026, 12, 14), periodEnd = LocalDate.of(2026, 12, 20))
+        assertEquals(LocalDate.of(2026, 12, 14)..LocalDate.of(2026, 12, 20), parse("다음 주는 말고 그다음 주에 보자", ai).period)
+    }
+
+    @Test
+    fun dayMustBeInsideTheSaidPeriod() {
+        // 코드는 '토요일'만 보고 이번 주 토요일(12/5)로 읽지만, "다음 주"(12/7~13) 밖이라 버린다
+        // → 기간 안에 있는 AI의 12일(토)을 쓴다: 12일 오후 2시 확인 카드
+        val ai = MeetupIntentResult(periodStart = LocalDate.of(2026, 12, 12), periodEnd = LocalDate.of(2026, 12, 12))
+        assertEquals(LocalDate.of(2026, 12, 12).atTime(14, 0), parse("다음 주 12일 토요일 2시 어때", ai).proposedAt)
+    }
 }

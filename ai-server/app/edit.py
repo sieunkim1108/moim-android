@@ -1,7 +1,8 @@
 """
 Claude가 고른 수정·삭제 대상을 코드로 검증한다.
+원칙: 이해는 AI, 계산·검증은 코드. 코드는 원문 글자를 다시 읽어 AI 답을 덮어쓰지 않는다.
 - 번호(ref)가 실제 목록에 있는지 확인한다 (없는 일정은 절대 건드리지 않는다).
-- 날짜·시간은 원래 표현과 옮기는 양(shift)으로 코드가 다시 계산한다.
+- 옮기는 양(shift_days·shift_minutes)은 코드가 더한다. 새 날짜·시간은 AI 값을 쓰고, 원문은 AI가 비웠을 때만 읽는다.
 - 대상이 애매하거나 바꿀 값이 없으면 카드 대신 되묻는다.
 """
 import re
@@ -36,7 +37,12 @@ def _new_date(t: EditTarget, original: date, today: date) -> date | None:
     """바뀐 날짜. 안 바꾸면 원래 날짜, 계산할 수 없으면 None"""
     if t.shift_days is not None:
         return original + timedelta(days=t.shift_days)
-    if t.date_expression:
+    if t.new_date:
+        try:
+            return date.fromisoformat(t.new_date)
+        except ValueError:
+            pass
+    if t.date_expression:  # AI가 날짜를 못 줬을 때만 원문을 읽는다
         # "화요일로 바꿔줘"처럼 주를 말하지 않으면 원래 일정이 있던 주의 화요일로 본다 (지난 날이면 다가오는 화요일)
         if m := _BARE_WEEKDAY.match(t.date_expression):
             monday = original - timedelta(days=original.weekday())
@@ -45,12 +51,7 @@ def _new_date(t: EditTarget, original: date, today: date) -> date | None:
                 return same_week
         if d := dates.find_date(t.date_expression, today):
             return d
-    if t.new_date:
-        try:
-            return date.fromisoformat(t.new_date)
-        except ValueError:
-            return None
-    return None if t.date_expression else original
+    return None if (t.date_expression or t.new_date) else original
 
 
 def _change(t: EditTarget, s: MySchedule, today: date) -> ScheduleChange | None:
@@ -58,7 +59,9 @@ def _change(t: EditTarget, s: MySchedule, today: date) -> ScheduleChange | None:
     if day is None:
         return None
     old_start = None if s.all_day else _hhmm(s.start_time)
-    start = (dates.find_time(t.time_expression) if t.time_expression else None) or _hhmm(t.new_start_time) or old_start
+    # 시작을 바꾸는 건 AI가 new_start_time을 적었을 때만. 원문은 읽지 않는다
+    # ("4시쯤 도착할 것 같아"처럼 끝 시각만 말했는데 원문을 시작으로 읽어 일정을 통째로 옮기던 문제)
+    start = _hhmm(t.new_start_time) or old_start
     if t.shift_minutes is not None and old_start is not None:
         moved = datetime.combine(day, old_start) + timedelta(minutes=t.shift_minutes)
         day, start = moved.date(), moved.time()

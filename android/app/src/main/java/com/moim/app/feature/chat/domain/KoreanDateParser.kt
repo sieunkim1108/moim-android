@@ -33,11 +33,12 @@ object KoreanDateParser {
     private val weekWords = mapOf("한" to 1, "일" to 1, "두" to 2, "이" to 2, "세" to 3, "삼" to 3, "네" to 4, "사" to 4)
 
     /** 요일 없이 주만 말한 것: "다음 주에", "이번 주말". 뒤에 요일이 오면("다음 주 월요일") 날짜 표현이라 뺀다 */
-    private val weekendRegex = Regex("(다다음|다음|담|이번)\\s?주\\s?말")
+    // "주말"만 말하면 이번 주말 ("다음 주는 안 되고 주말에 돼?"처럼 다른 주 표현이 같이 있어도 주말을 먼저 본다)
+    private val weekendRegex = Regex("(?:(다다음|다음|담|이번)\\s?)?주\\s?말")
     private val weekRegex = Regex("(다다음|다음|담|이번)\\s?주(?!\\s*말)(?!\\s*[월화수목금토일](?:요일|욜))")
     private val relativeDayRegex = Regex("(오늘|내일|낼|모레|글피)")
     private val weekdayRegex =
-        Regex("(?:(다다음\\s?주|다음\\s?주|담주|이번\\s?주|저번\\s?주)\\s*)?([월화수목금토일])(?:요일|욜)")
+        Regex("(?:(다다음\\s?주|다음\\s?주|담주|이번\\s?주|저번\\s?주)\\s*(?:부터|에는|엔|에|의)?\\s*)?([월화수목금토일])(?:요일|욜)")
 
     private val clockTimeRegex = Regex("(오전|오후|아침|낮|저녁|밤|새벽)?\\s*(\\d{1,2}):(\\d{2})")
     private val koreanTimeRegex =

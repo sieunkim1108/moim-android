@@ -1,6 +1,7 @@
 package com.moim.app.feature.chat.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.EditCalendar
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Schedule
@@ -35,12 +37,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.moim.app.R
+import com.moim.app.core.model.Schedule
 import com.moim.app.core.model.ScheduleType
 import com.moim.app.feature.chat.domain.model.CardStatus
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
+import com.moim.app.ui.component.OverlapWarning
 import com.moim.app.ui.theme.MoimDimens
 import com.moim.app.ui.theme.MoimTheme
 import com.moim.app.ui.theme.Navy
@@ -58,7 +63,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val CardTimeFormat = DateTimeFormatter.ofPattern("M/d(E) a h:mm", Locale.KOREAN)
+private val CardEndFormat = DateTimeFormatter.ofPattern("h:mm", Locale.KOREAN)
 private val CardDeadlineFormat = DateTimeFormatter.ofPattern("M/d(E) HH:mm", Locale.KOREAN)
+private val CardDayFormat = DateTimeFormatter.ofPattern("M/d(E)", Locale.KOREAN)
+private const val MAX_SHOWN_DRAFTS = 4
 
 /**
  * 눈송이가 뽑은 일정 확인 카드.
@@ -71,6 +79,8 @@ fun ScheduleConfirmCard(
     onRegister: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
+    conflicts: Map<String, List<Schedule>> = emptyMap(), // 일정 id → 겹치는 기존 일정
+    onDurationChange: (Long) -> Unit = {},
 ) {
     Surface(
         color = White,
@@ -82,7 +92,31 @@ fun ScheduleConfirmCard(
             modifier = Modifier.padding(MoimDimens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(MoimDimens.SpaceSm),
         ) {
-            drafts.forEach { DraftItem(it) }
+            // 반복 일정·공부 계획처럼 많으면 앞의 몇 개만 보여 주고 "외 N개"로 줄인다
+            val shown = if (drafts.size > MAX_SHOWN_DRAFTS) drafts.take(MAX_SHOWN_DRAFTS - 1) else drafts
+            shown.forEach { draft ->
+                DraftItem(draft)
+                if (status == CardStatus.PENDING) OverlapWarning(conflicts[draft.id].orEmpty())
+            }
+            val hidden = drafts.drop(shown.size)
+            if (hidden.isNotEmpty()) {
+                Text(
+                    text = "외 ${hidden.size}개 · ${hidden.mapNotNull { it.date }.maxOrNull()?.format(CardDayFormat).orEmpty()}까지",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                if (status == CardStatus.PENDING) {
+                    OverlapWarning(hidden.flatMap { conflicts[it.id].orEmpty() }.distinctBy { it.id })
+                }
+            }
+
+            // 소요 시간 칩: 등록 전에 바로 고친다 (반복·공부 계획이면 전부 같이 바뀜)
+            val timed = drafts.firstOrNull { !it.isDeadline && it.isComplete }
+            if (status == CardStatus.PENDING && timed != null) {
+                val current = timed.timeRange()?.let { (s, e) -> java.time.Duration.between(s, e).toMinutes() }
+                DurationChips(selected = current, onSelect = onDurationChange)
+            }
 
             HorizontalDivider(color = OutlineVariant, modifier = Modifier.padding(vertical = MoimDimens.SpaceXs))
 
@@ -168,6 +202,16 @@ private fun DraftItem(draft: ScheduleDraft) {
                     color = TextSecondary,
                 )
             }
+            // 장소를 말했으면 한 줄 더: 📍 학교 근처
+            draft.location?.let { place ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(14.dp))
+                    Text(place, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                }
+            }
         }
     }
 }
@@ -213,13 +257,13 @@ private fun CardResult(text: String, color: androidx.compose.ui.graphics.Color, 
 /** "11/9(월) 오전 10:00" 또는 "11/6(금) 23:59 마감" */
 @Composable
 private fun ScheduleDraft.whenText(): String {
-    val date = date ?: return ""
-    val time = time ?: return ""
-    val dateTime = date.atTime(time)
+    val (start, end) = timeRange()
+        ?: return date?.let { "${it.format(CardDayFormat)} · 시간 미정" }.orEmpty() // 시간이 빠져도 날짜는 보여 준다
     return if (isDeadline) {
-        stringResource(R.string.card_deadline_suffix, dateTime.format(CardDeadlineFormat))
+        stringResource(R.string.card_deadline_suffix, start.format(CardDeadlineFormat))
     } else {
-        dateTime.format(CardTimeFormat)
+        // 저장될 시간 그대로 "12/5(토) 오후 4:00 ~ 5:00" (길이는 아래 칩으로 바꾼다)
+        start.format(CardTimeFormat) + " ~ " + end.format(CardEndFormat)
     }
 }
 
@@ -253,6 +297,31 @@ private fun ScheduleConfirmCardPreview() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScheduleConfirmCard(PreviewDrafts, CardStatus.PENDING, onRegister = {}, onEdit = {})
             ScheduleConfirmCard(PreviewDrafts.take(1), CardStatus.REGISTERED, onRegister = {}, onEdit = {})
+        }
+    }
+}
+
+private val DurationChoices = listOf(60L, 120L, 180L, 240L)
+
+/** [1시간][2시간][3시간][4시간]. 지금 길이와 같은 칩이 선택돼 있다 (75분 수업처럼 안 맞으면 아무것도 선택 안 됨) */
+@Composable
+private fun DurationChips(selected: Long?, onSelect: (Long) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("소요", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+        DurationChoices.forEach { minutes ->
+            val on = minutes == selected
+            Text(
+                text = "${minutes / 60}시간",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (on) White else TextPrimary,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (on) Navy else SurfaceContainerLow)
+                    .clickable { onSelect(minutes) }
+                    .padding(vertical = 6.dp),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
