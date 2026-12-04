@@ -95,11 +95,8 @@ fun MemberTimeline(
                                 Modifier
                                     .fillMaxWidth()
                                     .fillMaxHeight()
-                                    .background(PastelMint),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(stringResource(R.string.meetup_free), style = MaterialTheme.typography.labelSmall, color = PastelMintText)
-                            }
+                                    .background(PastelMint.copy(alpha = 0.6f)),
+                            )
                         }
                     }
                     member.busy.filter { it.date == date }.forEach { block -> BusySegment(block, width) }

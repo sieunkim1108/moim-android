@@ -349,8 +349,8 @@
     <string name="meetup_legend_some">일부 가능</string>
     <string name="meetup_legend_none">시간 겹침</string>
     <string name="meetup_legend_unknown">미입력</string>
-    <string name="meetup_selected">선택: %1$s</string>
-    <string name="meetup_selected_all">%1$d명 모두 조율 가능!</string>
+    <string name="meetup_selected">%1$s</string>
+    <string name="meetup_selected_all">%1$d명 모두 가능</string>
     <string name="meetup_selected_some">최대 %1$d명 가능</string>
     <string name="meetup_selected_none">맞는 시간이 없어요</string>
     <string name="meetup_timeline_title">%1$s 멤버별 타임라인</string>
@@ -363,7 +363,7 @@
     <string name="meetup_ai_label">SNOW AI · 스마트 스케줄러</string>
     <string name="meetup_ai_title">AI 눈송이의 추천 ❄️ 이 시간 어때? 💙</string>
     <string name="meetup_best">최고 추천</string>
-    <string name="meetup_everyone">%1$d명 전원 ✨</string>
+    <string name="meetup_everyone">%1$d명 모두 가능</string>
     <string name="meetup_partial">%1$d명 가능 · %2$d명 조율</string>
     <string name="meetup_confirm">선택한 시간으로 바로 확정하기</string>
     <string name="meetup_confirm_note">선택한 시간이 내 캘린더에 등록되고 채팅방에 안내돼요</string>
@@ -374,9 +374,9 @@
     <string name="meetup_custom_title">시작 시간 고르기</string>
     <string name="meetup_custom_pick">추가</string>
     <string name="meetup_custom_badge">직접 고른 시간</string>
-    <string name="meetup_tod_evening">저녁 (5~8시)</string>
-    <string name="meetup_tod_afternoon">오후 (1~5시)</string>
-    <string name="meetup_tod_morning">오전 (9~12시)</string>
+    <string name="meetup_tod_evening">저녁</string>
+    <string name="meetup_tod_afternoon">오후</string>
+    <string name="meetup_tod_morning">오전</string>
     <string name="meetup_recommend_day_empty">이날은 맞는 시간이 없어요. 다른 날을 골라 보세요</string>
     <string name="meetup_vote_note">추천 후보로 채팅방에 투표가 올라가요</string>
     <string name="meetup_vote_need_two">후보가 2개 이상일 때 투표를 올릴 수 있어요</string>

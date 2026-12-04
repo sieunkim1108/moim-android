@@ -246,10 +246,9 @@ fun MeetupScreen(
                         IconButton(onClick = onNextMonth, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.calendar_next_month), tint = TextSecondary)
                         }
-                        Spacer(Modifier.weight(1f))
-                        Pill(stringResource(R.string.meetup_synced, memberCount), SecondaryContainer, Navy)
                     }
                     AvailabilityCalendar(
+                        today = uiState.today,
                         month = uiState.visibleMonth,
                         selectedDate = uiState.selectedDate,
                         availability = uiState.availability,
@@ -270,7 +269,6 @@ fun MeetupScreen(
                         color = TextPrimary,
                     )
                     Text(stringResource(R.string.meetup_timeline_sub), style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                    CommonFreeBanner(uiState.commonFree)
                     MemberTimeline(members = uiState.members, date = uiState.selectedDate, commonFree = uiState.commonFree)
                 }
             }
@@ -410,58 +408,20 @@ private fun Pill(text: String, bg: Color, fg: Color) {
 /** 📅 선택: 11월 14일 (목) ........ [4명 모두 조율 가능!] */
 @Composable
 private fun SelectedDateBanner(date: LocalDate, bestCount: Int, memberCount: Int) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(SecondaryContainer)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Outlined.EventAvailable, contentDescription = null, tint = Navy)
-        Spacer(Modifier.width(8.dp))
+    // 상자·알약 없이 글자 한 줄: "12월 10일 (목)  ·  3명 모두 가능"
+    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.meetup_selected, date.format(DayFormat)),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
-            color = Navy,
-            modifier = Modifier.weight(1f),
+            color = TextPrimary,
         )
         val text = when {
             memberCount > 0 && bestCount == memberCount -> stringResource(R.string.meetup_selected_all, memberCount)
             bestCount > 0 -> stringResource(R.string.meetup_selected_some, bestCount)
             else -> stringResource(R.string.meetup_selected_none)
         }
-        Pill(text, White, Navy)
-    }
-}
-
-/** ✨ 전원 가능 시간대: 오후 3시 ~ 오후 5시  [2시간 확보] */
-@Composable
-private fun CommonFreeBanner(ranges: List<TimeRange>) {
-    val longest = ranges.maxByOrNull { it.minutes }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (longest != null) PastelMint.copy(alpha = 0.5f) else SurfaceContainerLow)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = PastelMintText, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        if (longest == null) {
-            Text(stringResource(R.string.meetup_no_common), style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-        } else {
-            Text(
-                stringResource(R.string.meetup_common_free, "${longest.start.hourText()} ~ ${longest.end.hourText()}"),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = PastelMintText,
-                modifier = Modifier.weight(1f),
-            )
-            Pill(stringResource(R.string.meetup_common_hours, durationText(longest.minutes)), White, PastelMintText)
-        }
+        Text("  ·  $text", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
     }
 }
 
@@ -522,20 +482,6 @@ private fun DurationSlider(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(durationText(min), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
         Spacer(Modifier.weight(1f))
-        if (recommended != null && recommended != minutes) {
-            Text(
-                text = stringResource(R.string.meetup_duration_use_recommended, durationText(recommended)),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = PastelMintText,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(PastelMint)
-                    .clickable { onChange(recommended) }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-            Spacer(Modifier.weight(1f))
-        }
         Text(stringResource(R.string.meetup_duration_max), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
     }
     Text(stringResource(R.string.meetup_duration_note), style = MaterialTheme.typography.labelSmall, color = TextSecondary)

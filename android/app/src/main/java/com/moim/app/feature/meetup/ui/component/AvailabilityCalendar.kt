@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.moim.app.R
 import com.moim.app.core.model.Availability
 import com.moim.app.feature.calendar.domain.CalendarMath
-import com.moim.app.ui.theme.ErrorRed
 import com.moim.app.ui.theme.MoimTheme
 import com.moim.app.ui.theme.Navy
 import com.moim.app.ui.theme.OutlineVariant
@@ -37,21 +36,19 @@ import com.moim.app.ui.theme.TextPrimary
 import com.moim.app.ui.theme.TextSecondary
 import com.moim.app.ui.theme.White
 import com.moim.app.ui.theme.color
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 
-/** 칸 배경: 가능 여부 색을 아주 연하게 */
-private fun Availability.cellBackground(): Color = when (this) {
-    Availability.UNKNOWN -> SurfaceContainerLow
-    else -> color().copy(alpha = 0.18f)
-}
+/** 칸 배경은 칠하지 않는다. 가능 여부는 날짜 밑 점 하나로만 (색이 깔리면 화면이 어수선해진다) */
+@Suppress("UnusedReceiverParameter")
+private fun Availability.cellBackground(): Color = Color.Transparent
 
 /**
  * 모임용 달력: 날짜 칸 색 = 그날 멤버 가능 여부 (전원/일부/겹침/미입력)
  */
 @Composable
 fun AvailabilityCalendar(
+    today: LocalDate,
     month: YearMonth,
     selectedDate: LocalDate,
     availability: Map<LocalDate, Availability>,
@@ -66,11 +63,7 @@ fun AvailabilityCalendar(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = when (i) {
-                        0 -> ErrorRed
-                        6 -> Navy
-                        else -> TextSecondary
-                    },
+                    color = TextSecondary, // 빨강은 "시간 겹침" 뜻으로만 쓰려고 주말 색을 뺐다
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
@@ -80,6 +73,7 @@ fun AvailabilityCalendar(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 week.forEach { date ->
                     val inMonth = YearMonth.from(date) == month
+                    val past = date.isBefore(today)
                     val status = availability[date] ?: Availability.UNKNOWN
                     val selected = date == selectedDate
                     Column(
@@ -89,12 +83,12 @@ fun AvailabilityCalendar(
                             .clip(RoundedCornerShape(12.dp))
                             .background(
                                 when {
-                                    !inMonth -> Color.Transparent
+                                    !inMonth || past -> Color.Transparent
                                     selected -> Navy
                                     else -> status.cellBackground()
                                 },
                             )
-                            .clickable(enabled = inMonth) { onDateSelect(date) },
+                            .clickable(enabled = inMonth && !past) { onDateSelect(date) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -103,14 +97,12 @@ fun AvailabilityCalendar(
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = when {
-                                !inMonth -> OutlineVariant
+                                !inMonth || past -> OutlineVariant
                                 selected -> White
-                                date.dayOfWeek == DayOfWeek.SUNDAY -> ErrorRed
-                                date.dayOfWeek == DayOfWeek.SATURDAY -> Navy
                                 else -> TextPrimary
                             },
                         )
-                        if (inMonth) {
+                        if (inMonth && !past) {
                             Box(
                                 Modifier
                                     .padding(top = 4.dp)
@@ -150,10 +142,7 @@ fun AvailabilityLegend(counts: Map<Availability, Int>, modifier: Modifier = Modi
                         .clip(CircleShape)
                         .background(if (status == Availability.UNKNOWN) OutlineVariant else status.color()),
                 )
-                val count = counts[status]
-                val text = stringResource(label) +
-                    if (count != null && (status == Availability.ALL || status == Availability.SOME)) "($count)" else ""
-                Text(text, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text(stringResource(label), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
             }
         }
     }
@@ -166,6 +155,7 @@ private fun AvailabilityCalendarPreview() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val month = YearMonth.of(2026, 11)
             AvailabilityCalendar(
+                today = LocalDate.of(2026, 11, 1),
                 month = month,
                 selectedDate = LocalDate.of(2026, 11, 14),
                 availability = (1..30).associate { d ->
