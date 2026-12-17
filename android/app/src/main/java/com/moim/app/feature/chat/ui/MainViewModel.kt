@@ -19,11 +19,16 @@ import com.moim.app.feature.chat.domain.usecase.ApplyScheduleChangesUseCase
 import com.moim.app.feature.chat.domain.usecase.RegisterDraftsUseCase
 import com.moim.app.feature.chat.domain.usecase.SaveChatReminderUseCase
 import com.moim.app.feature.chat.domain.usecase.SyncChatRemindersUseCase
+import com.moim.app.feature.timetable.domain.Timetable
+import com.moim.app.feature.timetable.domain.TimetableRepository
+import com.moim.app.feature.timetable.domain.toSchedules
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,15 +61,22 @@ class MainViewModel @Inject constructor(
     private val applyChanges: ApplyScheduleChangesUseCase,
     private val syncChatReminders: SyncChatRemindersUseCase,
     scheduleRepository: ScheduleRepository,
+    timetableRepository: TimetableRepository,
     observeCurrentUser: ObserveCurrentUserUseCase,
     private val clock: Clock,
 ) : ViewModel() {
 
     private val currentUser = observeCurrentUser()
 
-    // 내 일정 목록 (눈송이가 "오늘 일정 2개야"를 말할 때, 카드의 "시간이 겹쳐요" 경고에 사용)
-    val schedules: StateFlow<List<Schedule>> = scheduleRepository.observeSchedules()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // 내 일정 + 시간표 수업 (눈송이가 "오늘 일정 2개야"를 말할 때, 카드의 "시간이 겹쳐요" 경고에 사용)
+    // 캘린더 화면은 ScheduleRepository만 보므로 수업이 뜨지 않는다
+    val schedules: StateFlow<List<Schedule>> = combine(
+        scheduleRepository.observeSchedules(),
+        timetableRepository.observeTimetables().onStart { emit(emptyList()) }, // 시간표를 기다리느라 일정이 늦게 뜨지 않게
+    ) { mine, timetables ->
+        val today = LocalDate.now(clock)
+        mine + timetables.flatMap { it.toSchedules(from = today, until = today.plusDays(CLASS_DAYS)) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _uiState = MutableStateFlow(MainUiState(today = LocalDate.now(clock)))
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -104,6 +116,15 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             runBotTurn { chatBot.onPhotoReceived(context()) }
         }
+    }
+
+    /** 시간표 등록 시트에서 저장을 마치면 눈송이가 알려 준다 */
+    fun onTimetableSaved(timetable: Timetable) {
+        val count = timetable.classes.distinctBy { it.title }.size
+        val end = "${timetable.endsOn.monthValue}/${timetable.endsOn.dayOfMonth}"
+        appendMessage(
+            ChatMessage.Bot(newId(), now(), "수업 ${count}과목 등록했어! $end 종강까지 모임 잡을 때 수업 시간은 피해서 추천해 줄게 💙"),
+        )
     }
 
     /** 확인 카드 [등록하기] */
@@ -248,3 +269,4 @@ class MainViewModel @Inject constructor(
 }
 
 private const val TAG = "moim"
+private const val CLASS_DAYS = 60L // 눈송이에게 보내는 일정 기간(AiChatBotRepository.SCHEDULE_DAYS)과 같게

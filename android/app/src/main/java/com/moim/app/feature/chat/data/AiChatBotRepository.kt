@@ -2,6 +2,7 @@ package com.moim.app.feature.chat.data
 
 import com.moim.app.core.ai.AiServerClient
 import com.moim.app.core.model.Schedule
+import com.moim.app.core.model.ScheduleSource
 import com.moim.app.feature.chat.domain.BotContext
 import com.moim.app.feature.chat.domain.ChatBotRepository
 import com.moim.app.feature.chat.domain.model.BotOutput
@@ -44,7 +45,7 @@ class AiChatBotRepository @Inject constructor(
     override suspend fun onChangesCancelled(context: BotContext): BotTurn =
         local.onChangesCancelled(context).alsoRemember()
 
-    // TODO: AI 서버가 사진(시간표 캡처)을 읽을 수 있게 되면 서버로 보내기. 지금은 기기 안 규칙으로 답한다
+    // 시간표인지 물어보기만 한다. 사진 읽기는 feature/timetable의 TimetableReader가 한다
     override suspend fun onPhotoReceived(context: BotContext): BotTurn = local.onPhotoReceived(context)
 
     override suspend fun reply(userText: String, context: BotContext): BotTurn {
@@ -91,19 +92,20 @@ class AiChatBotRepository @Inject constructor(
         return AiServerProtocol.toBotTurn(AiServerProtocol.parseSse(lines.asSequence()), context.schedules)
     }
 
-    /** 오늘부터 60일 안에 걸치는 내 일정을 보낸다 (조회의 근거, 수정·삭제할 대상) */
+    /** 오늘부터 60일 안에 걸치는 내 일정과 수업을 보낸다 (조회·빈 시간의 근거, 수정·삭제할 대상) */
     private fun upcoming(context: BotContext): List<MyScheduleBody> {
         val today = context.now.toLocalDate()
         val until = today.plusDays(SCHEDULE_DAYS)
-        return context.schedules
+        val (classes, mine) = context.schedules
             .filter { !it.endAt.toLocalDate().isBefore(today) && it.startAt.toLocalDate().isBefore(until) }
             .sortedBy { it.startAt }
-            .take(MAX_SCHEDULES)
-            .map { it.toBody() }
+            .partition { it.source == ScheduleSource.TIMETABLE }
+        // 개수 제한에 걸리면 먼 날짜의 수업부터 뺀다
+        return (mine + classes).take(MAX_SCHEDULES).map { it.toBody() }
     }
 
     private fun Schedule.toBody() = MyScheduleBody(
-        id = id,
+        id = id.takeIf { source != ScheduleSource.TIMETABLE }, // 수업은 대화로 고치거나 지울 수 없다
         title = title,
         type = type.dbValue,
         date = startAt.toLocalDate().toString(),

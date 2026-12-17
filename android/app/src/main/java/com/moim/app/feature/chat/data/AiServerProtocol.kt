@@ -38,7 +38,7 @@ internal data class ChatRequestBody(
 
 @Serializable
 internal data class MyScheduleBody(
-    val id: String,
+    val id: String? = null, // 시간표 수업은 null → 서버가 조회·빈 시간에만 쓰고 수정·삭제·알림 대상에서 뺀다
     val title: String,
     val type: String,
     val date: String, // YYYY-MM-DD

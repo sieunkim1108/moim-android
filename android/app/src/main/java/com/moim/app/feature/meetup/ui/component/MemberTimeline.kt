@@ -50,6 +50,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 private const val NAME_WIDTH_DP = 72
+private const val CLASS_LABEL = "[수업]" // room_busy_blocks 함수(20261218000001_timetable.sql)가 주는 이름
 private val TOTAL_MINUTES = Duration.between(MeetupScheduler.DAY_START, MeetupScheduler.DAY_END).toMinutes().toFloat()
 
 /**
@@ -147,6 +148,9 @@ private fun BusySegment(block: BusyBlock, width: Dp) {
         ) {
             if (block.label == null) {
                 Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.meetup_private), tint = TextSecondary, modifier = Modifier.size(12.dp))
+            } else if (block.label == CLASS_LABEL) {
+                // 75분 수업 칸은 24dp 정도라 가로로 쓰면 잘린다 → 세로로 "수업"
+                Text("수\n업", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TextSecondary, softWrap = false)
             } else {
                 Text(
                     text = block.label,

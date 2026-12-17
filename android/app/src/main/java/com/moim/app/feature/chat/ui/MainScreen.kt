@@ -50,6 +50,8 @@ import com.moim.app.feature.chat.ui.component.ScheduleChangeCard
 import com.moim.app.feature.chat.ui.component.ScheduleConfirmCard
 import com.moim.app.feature.chat.ui.component.TypingBubble
 import com.moim.app.feature.chat.ui.component.UserBubble
+import com.moim.app.feature.timetable.domain.TIMETABLE_REPLY
+import com.moim.app.feature.timetable.ui.TimetableImportSheet
 import com.moim.app.ui.component.ChatPhoto
 import com.moim.app.ui.component.MoimAppTopBar
 import com.moim.app.ui.component.PhotoViewerDialog
@@ -73,6 +75,8 @@ fun MainRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val schedules by viewModel.schedules.collectAsStateWithLifecycle()
+    // 시간표 등록 시트에서 읽을 사진 (null = 닫힘)
+    var timetablePhoto by rememberSaveable { mutableStateOf<String?>(null) }
     NotificationPermissionEffect() // 일정 알림을 보내려면 알림 권한이 필요하다
     MainScreen(
         uiState = uiState,
@@ -81,7 +85,11 @@ fun MainRoute(
         onProfileClick = onProfileClick,
         onInputChange = viewModel::onInputChange,
         onSend = viewModel::onSend,
-        onQuickReply = { viewModel.onQuickReply(it.text) },
+        onQuickReply = { reply ->
+            // [시간표로 등록]은 보내지 않고, 방금 보낸 사진으로 등록 시트를 연다
+            val photo = uiState.messages.filterIsInstance<ChatMessage.UserPhoto>().lastOrNull()?.uri
+            if (reply.text == TIMETABLE_REPLY && photo != null) timetablePhoto = photo else viewModel.onQuickReply(reply.text)
+        },
         onRegisterCard = viewModel::onRegisterCard,
         onEditCard = viewModel::onEditCard,
         onCardDurationChange = viewModel::onCardDurationChange,
@@ -92,6 +100,13 @@ fun MainRoute(
         onChangeErrorShown = viewModel::onChangeErrorShown,
         existingSchedules = schedules,
     )
+    timetablePhoto?.let { photo ->
+        TimetableImportSheet(
+            photoUri = photo,
+            onSaved = viewModel::onTimetableSaved,
+            onDismiss = { timetablePhoto = null },
+        )
+    }
 }
 
 /**

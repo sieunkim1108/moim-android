@@ -15,6 +15,7 @@ import com.moim.app.feature.chat.domain.model.ScheduleChange
 import com.moim.app.feature.chat.domain.ReminderOffers
 import com.moim.app.feature.chat.domain.model.ScheduleDraft
 import com.moim.app.feature.chat.domain.model.ScheduleReminderDays
+import com.moim.app.feature.timetable.domain.TIMETABLE_REPLY
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -131,16 +132,16 @@ class FakeChatBotRepository @Inject constructor() : ChatBotRepository {
         )
     }
 
-    /** 사진은 아직 읽지 못하니까, 고맙다고 하고 일정은 말로 알려 달라고 한다 */
+    /** 사진은 에브리타임 시간표만 읽을 수 있다. [시간표로 등록]을 누르면 화면(MainRoute)이 등록 시트를 연다 */
     override suspend fun onPhotoReceived(context: BotContext): BotTurn {
         delay(THINKING_DELAY_MS)
         return BotTurn(
             outputs = listOf(
                 BotOutput.Text(
-                    text = "사진 잘 받았어 💙\n아직 사진 속 글자는 못 읽어서, 일정이 있으면 말로 알려줄래?",
+                    text = "사진 잘 받았어 💙\n에브리타임 시간표면 수업으로 등록해 줄까? 다른 일정은 말로 알려줘!",
                     quickReplies = listOf(
+                        QuickReply(TIMETABLE_REPLY),
                         QuickReply("오늘 일정 알려줘"),
-                        QuickReply("금요일까지 과제 있어"),
                     ),
                 ),
             ),
