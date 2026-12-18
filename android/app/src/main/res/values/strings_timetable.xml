@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 시간표(에브리타임 이미지) 등록 -->
+<resources>
+    <string name="timetable_title">시간표 등록</string>
+    <string name="timetable_reading">시간표를 읽고 있어요…</string>
+    <string name="timetable_not_timetable">시간표를 알아보지 못했어요. 에브리타임에서 저장한 시간표 이미지를 보내 주세요</string>
+    <string name="timetable_server_error">눈송이 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요</string>
+    <string name="timetable_retry">다시 시도</string>
+    <string name="timetable_classes">수업 %1$d과목</string>
+    <string name="timetable_remove">%1$s 빼기</string>
+    <string name="timetable_semester">학기</string>
+    <string name="timetable_semester_name">%1$d-%2$d학기</string>
+    <string name="timetable_end_date">종강일</string>
+    <string name="timetable_end_date_hint">종강일을 골라 주세요</string>
+    <string name="timetable_note">수업은 캘린더에 뜨지 않고, 모임 일정을 잡을 때 [수업]으로만 보여요. 같은 학기 시간표를 다시 등록하면 새것으로 바뀌어요.</string>
+    <string name="timetable_save">등록하기</string>
+    <string name="timetable_saving">등록하는 중…</string>
+    <string name="timetable_save_failed">등록하지 못했어요. 다시 시도해 주세요</string>
+</resources>
